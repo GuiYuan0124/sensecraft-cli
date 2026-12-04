@@ -69,7 +69,7 @@ Write every field below inside **`block.config`**. Keep `id` and `type` on the b
 | `flash_mode` | `"bin"` when a firmware URL is set. `"zip"` only for ordinary XIAO ESP32 (C3/C6/S3 Sense, …). E100x / Wio / Watcher / Sticky / Indicator / e-paper / IPS / Grove → **bin only** (CLI rejects zip with a reason) |
 | `firmware_url` / `firmware_name` / `firmware_size` | Bin mode. `firmware_size` is a string, not a number. Empty `firmware_name` is filled from the URL by the editor |
 | `flash_address` | Only `"0x0"`, `"0x4000"`, `"0x10000"`, `"0x90000"`. Prefer the device default below. Omit it and `app create` / `app update` fill the default. Ordinary XIAO: URL/name containing `application` → `0x10000`. Fixed-address SKUs **reject** any other address on create/update: E100x `0x90000` (no `0x0`), Wio `0x4000` (no `0x0`), Watcher/Sticky/Indicator/1.47" `0x0` (no `0x10000`). Do not upload an `*application*` package to those merged-at-`0x0` boards. Do not write `0x20000` here |
-| `project_zip_url` / `project_zip_name` / `project_zip_size` / `precheck_fields` | Zip / post-flash config. Sizes are strings. `precheck_fields` is `[{ key, name, type, required?, secret?, default?, tooltip? }]` aligned with codecraft-flash `Field` (types `string`\|`integer` only). **Reject unknown keys including legacy `info`**. `tooltip` is optional Hub v1.2 UI hint text. Omit or `[]` to skip the parameter step |
+| `project_zip_url` / `project_zip_name` / `project_zip_size` / `precheck_fields` | Zip / post-flash config. Sizes are strings. `precheck_fields` is `[{ key, name, type, required?, secret?, default?, tooltip?, max_bytes?, minimum?, maximum? }]` aligned with codecraft-flash `Field` + hardware `app-config` (types `string`\|`integer` only). **Reject unknown keys including legacy `info`**. `tooltip` is optional Hub UI hint; `max_bytes`/`minimum`/`maximum` are optional constraints from ESP release manifests. Omit or `[]` to skip the parameter step |
 | `write_policy` / `mcu_target` / `mcu_variant` / `firmware_sha256` / `flash_baud_rate` / `flash_ranges` / `flash_upgrade_ranges` / `flash_selected_ranges` / `post_flash_config` / `sensecraft_capabilities` | Optional codecraft-flash Hub deployment keys. CLI whitelists and passes them through; `sensecraft_capabilities` must be an array when set. Deep plan validation stays in the flash SDK / Hub |
 | `muse_gadget` | JSON boolean, default `false`; write `true`/`false`, never strings or numbers. Some read paths coerce non-booleans by truthiness, so `"false"` can enable the option. `true` shows the Muse SDK token input under the flash button in preview |
 | `full_flash` | JSON boolean. Kept only on the Muse SKUs below; any other device is reset to `false`. `true` erases the whole flash before the write. When `muse_gadget` is `true`, set `full_flash` to `false` (CLI coerces it). When `muse_gadget` is `false` on a Muse SKU and `full_flash` is omitted, CLI defaults it to `true` **except Watcher**. **Sticky / Indicator / XIAO 1.47"** (fixed `0x0` merged firmware): `full_flash` is **forced `true`** and cannot be turned off (CLI coerces explicit `false`; App locks the checkbox). **Watcher** (fixed `0x0`): `full_flash` is **forced `false`** (no erase-all; preserves nvsfactory; App hides the checkbox). **E1001 / E1002** (fixed `0x90000`): explicit `false` is still kept. The editor hides the checkbox while Muse is on |
@@ -133,6 +133,15 @@ sensecraft-cli firmware advise --device-id <SKU>
 ```
 
 Use JSON `rule` + `upload_guide` (`upload_what` / `do_not_upload`). Same rows are on `app blocks` → `flash-firmware.device_defaults` (no Access Key) and in `build_recipe`.
+
+**ESP firmware-release import (issue #14):** after `codecraft firmware merge` produces a directory with exactly `firmware.bin` + `manifest.json`:
+
+```bash
+sensecraft-cli firmware import-release --path <release-dir> --device-id <Hub-SKU>
+sensecraft-cli firmware import-release --path <release-dir> --device-id <Hub-SKU> --upload --checksum
+```
+
+CLI verifies `image.size` / `image.sha256`, rejects a truncated/replaced BIN, checks `layout.base_address` against the SKU (e.g. factory `0x0` cannot target E1001 `0x90000`), and prints a `flash-firmware` block with `flash_mode=bin`, `flash_baud_rate`, `precheck_fields`, and `post_flash_config` from the manifest. Put `block` into `deployment.blocks` for `app create` / `app update`.
 
 | Default `flash_address` | Upload | Typical boards |
 |-------------------------|--------|----------------|

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"path"
@@ -11,9 +12,11 @@ import (
 
 const flashConfigLogPrefix = "[flash_config]"
 
-// precheck Field 仅允许与 codecraft-flash Field 契约一致的键；历史 info 拒绝，tooltip 为 Hub v1.2 可选展示文案。
+// precheck Field 仅允许与 codecraft-flash / 硬件 app-config 契约一致的键。
+// tooltip：Hub 展示文案；max_bytes/minimum/maximum：硬件侧约束（issue #14 ESP release 导入）。
 var precheckFieldAllowedKeys = map[string]struct{}{
 	"key": {}, "name": {}, "type": {}, "required": {}, "secret": {}, "default": {}, "tooltip": {},
+	"max_bytes": {}, "minimum": {}, "maximum": {},
 }
 
 var precheckFieldTypes = map[string]struct{}{
@@ -590,7 +593,7 @@ func validateFlashPrecheckFields(label string, cfg map[string]any) error {
 			if _, allowed := precheckFieldAllowedKeys[k]; !allowed {
 				// 与 flash SDK deny_unknown_fields 一致；info 等需先扩契约再放行。
 				log.Printf("%s 拒绝未知 Field 键 %q index=%d", flashConfigLogPrefix, k, i)
-				return fmt.Errorf("%s: config.precheck_fields[%d] has unsupported key %q (allowed: key,name,type,required,secret,default,tooltip)", label, i, k)
+				return fmt.Errorf("%s: config.precheck_fields[%d] has unsupported key %q (allowed: key,name,type,required,secret,default,tooltip,max_bytes,minimum,maximum)", label, i, k)
 			}
 		}
 		key := strings.TrimSpace(stringFromMap(field, "key"))
@@ -617,6 +620,16 @@ func validateFlashPrecheckFields(label string, cfg map[string]any) error {
 		if v, present := field["tooltip"]; present {
 			if _, ok := v.(string); !ok {
 				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) tooltip must be a string", label, i, key)
+			}
+		}
+		for _, numKey := range []string{"max_bytes", "minimum", "maximum"} {
+			if v, present := field[numKey]; present {
+				switch v.(type) {
+				case float64, float32, int, int32, int64, json.Number:
+					// ok
+				default:
+					return fmt.Errorf("%s: config.precheck_fields[%d] (%s) %s must be a number", label, i, key, numKey)
+				}
 			}
 		}
 	}
