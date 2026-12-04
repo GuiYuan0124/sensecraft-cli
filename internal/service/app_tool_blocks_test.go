@@ -89,6 +89,55 @@ func TestFlashFirmwareLiftsFlatFieldsThenDropsThem(t *testing.T) {
 	}
 }
 
+func TestFlashPrecheckFieldsShape(t *testing.T) {
+	base := func() map[string]any {
+		block := watcherFlashBlock()
+		cfg := block["config"].(map[string]any)
+		cfg["muse_gadget"] = false
+		cfg["full_flash"] = false
+		cfg["firmware_url"] = "https://example.invalid/merged.bin"
+		cfg["firmware_name"] = "merged.bin"
+		cfg["firmware_size"] = "524288"
+		return block
+	}
+	ok := base()
+	ok["config"].(map[string]any)["precheck_fields"] = []any{
+		map[string]any{"key": "wifi_ssid", "name": "SSID", "type": "string", "required": true, "tooltip": "2.4GHz"},
+		map[string]any{"key": "interval", "name": "秒", "type": "integer", "default": 60, "secret": false},
+	}
+	ok["config"].(map[string]any)["write_policy"] = "full_image"
+	ok["config"].(map[string]any)["mcu_target"] = "esp-idf/sensecap-watcher"
+	ok["config"].(map[string]any)["firmware_sha256"] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	ok["config"].(map[string]any)["flash_baud_rate"] = 3000000
+	ok["config"].(map[string]any)["post_flash_config"] = map[string]any{"protocol": "serial-json-v1"}
+	ok["config"].(map[string]any)["sensecraft_capabilities"] = []any{"serial-json-v1"}
+	if err := ValidateDeploymentBlocks(toolBlockBody(ok)); err != nil {
+		t.Fatalf("codecraft-flash keys + valid precheck should pass: %v", err)
+	}
+
+	badInfo := base()
+	badInfo["config"].(map[string]any)["precheck_fields"] = []any{
+		map[string]any{"key": "x", "name": "X", "type": "string", "info": "legacy tooltip"},
+	}
+	if err := ValidateDeploymentBlocks(toolBlockBody(badInfo)); err == nil || !strings.Contains(err.Error(), "unsupported key") {
+		t.Fatalf("expected reject info key, got %v", err)
+	}
+
+	badType := base()
+	badType["config"].(map[string]any)["precheck_fields"] = []any{
+		map[string]any{"key": "x", "name": "X", "type": "bool"},
+	}
+	if err := ValidateDeploymentBlocks(toolBlockBody(badType)); err == nil || !strings.Contains(err.Error(), "string\" or \"integer") {
+		t.Fatalf("expected type error, got %v", err)
+	}
+
+	badCaps := base()
+	badCaps["config"].(map[string]any)["sensecraft_capabilities"] = map[string]any{"a": 1}
+	if err := ValidateDeploymentBlocks(toolBlockBody(badCaps)); err == nil || !strings.Contains(err.Error(), "sensecraft_capabilities") {
+		t.Fatalf("expected capabilities array error, got %v", err)
+	}
+}
+
 func TestFlashFirmwareChecksConfigValues(t *testing.T) {
 	for _, tc := range []struct {
 		key   string

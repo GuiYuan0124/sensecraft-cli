@@ -118,6 +118,76 @@ func TestUpdateAppRejectsInvalidScene(t *testing.T) {
 	}
 }
 
+func TestNormalizeSourceRepoURL(t *testing.T) {
+	ok, err := normalizeSourceRepoURL("https://www.github.com/Owner/Repo.git/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok != "https://github.com/Owner/Repo" {
+		t.Fatalf("got %q", ok)
+	}
+	for _, bad := range []string{
+		"",
+		"http://github.com/a/b",
+		"https://bitbucket.org/a/b",
+		"https://user:pass@github.com/a/b",
+		"https://github.com/a/b?x=1",
+		"https://github.com/a/b#frag",
+		"https://github.com/a/b/c",
+		"https://github.com/only-one",
+		"git@github.com:a/b.git",
+	} {
+		if _, err := normalizeSourceRepoURL(bad); err == nil || !strings.Contains(err.Error(), "请输入有效的源码仓库地址") {
+			t.Fatalf("expected format error for %q, got %v", bad, err)
+		}
+	}
+}
+
+func TestResolveSourceRepoForSave(t *testing.T) {
+	_, _, err := resolveSourceRepoForSave(1, nil, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "开启允许二次创作后，请填写源码仓库地址") {
+		t.Fatalf("expected required error, got %v", err)
+	}
+	out, apply, err := resolveSourceRepoForSave(1, nil, false, "https://gitee.com/acme/demo.git")
+	if err != nil || !apply || out != "https://gitee.com/acme/demo" {
+		t.Fatalf("got out=%q apply=%v err=%v", out, apply, err)
+	}
+	out, apply, err = resolveSourceRepoForSave(0, nil, false, "https://github.com/a/b")
+	if err != nil || apply {
+		t.Fatalf("clone off untouched should not apply: out=%q apply=%v err=%v", out, apply, err)
+	}
+	out, apply, err = resolveSourceRepoForSave(0, "", true, "https://github.com/a/b")
+	if err != nil || !apply || out != "" {
+		t.Fatalf("clone off explicit empty: out=%q apply=%v err=%v", out, apply, err)
+	}
+	_, apply, err = resolveSourceRepoForSave(1, "https://gitlab.com/org/proj", true, nil)
+	if err != nil || !apply {
+		t.Fatalf("clone on with patch url: apply=%v err=%v", apply, err)
+	}
+}
+
+func TestUpdateAppRequiresSourceRepoWhenAllowClone(t *testing.T) {
+	s := sandboxAppSvc()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bad.json")
+	// 显式空串：即使 sandbox 草稿已有地址，也按「本次传了空」拒绝。
+	payload := `{"app_name":"Clone On","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"source_repo_url":"","images":["https://example.invalid/a.png"]}`
+	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.UpdateApp(AppUpdateParams{AppID: "sandbox-app-1", FromJSON: path, Yes: true})
+	if err == nil || !strings.Contains(err.Error(), "开启允许二次创作后，请填写源码仓库地址") {
+		t.Fatalf("got %v", err)
+	}
+	good := `{"app_name":"Clone On","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"source_repo_url":"https://github.com/seeed/demo","images":["https://example.invalid/a.png"]}`
+	if err := os.WriteFile(path, []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateApp(AppUpdateParams{AppID: "sandbox-app-1", FromJSON: path, Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCreateAppRejectsBadExtraBeforeCreate(t *testing.T) {
 	s := GetAppService(app.AICmdContext{
 		Ctx:     context.Background(),

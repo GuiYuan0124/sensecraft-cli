@@ -248,6 +248,16 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 				return nil, err
 			}
 		}
+		// 创建前尽早拦截：payload 已写 allow_clone=1 却缺源码仓时，避免先 create 出空壳再失败。
+		// 活动隐式开启仍走后续 applyAppPatch（彼时已有 app_id）。
+		if allowCloneIsOne(extra["allow_clone"]) {
+			raw, touched := extra["source_repo_url"]
+			if repo, apply, err := resolveSourceRepoForSave(extra["allow_clone"], raw, touched, nil); err != nil {
+				return nil, err
+			} else if apply {
+				extra["source_repo_url"] = repo
+			}
+		}
 	}
 
 	created, err := s.client.Post(enum.AIApiPathAppCreate, map[string]any{"app_name": name})
@@ -393,6 +403,8 @@ type AppUpdateParams struct {
 var appInfoMergeKeys = []string{
 	"app_name", "excerpt", "scene", "allow_clone", "allow_commerce",
 	"images", "license", "author",
+	// Hub v1.2：二次创作源码仓；稀疏更新时需与 allow_clone 一并从草稿回填。
+	"source_repo_url",
 }
 
 func (s AppService) UpdateApp(p AppUpdateParams) (json.RawMessage, error) {
@@ -598,6 +610,13 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 	if _, ok := body["allow_clone"]; ok {
 		userSetAllowClone = true
 	}
+	// 合并前记录是否显式改了源码仓，避免 merge 回填后误判为「本次已传」。
+	userSetSourceRepo := false
+	var patchSourceRepo any
+	if raw, ok := body["source_repo_url"]; ok {
+		userSetSourceRepo = true
+		patchSourceRepo = raw
+	}
 
 	existing, err := s.loadExistingApp(appID)
 	if err != nil {
@@ -625,6 +644,18 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 
 	if patchTouchesAppInfo(body) {
 		mergeAppInfoFromExisting(body, existing)
+	}
+
+	// Hub v1.2：allow_clone（含活动隐式开启）解析后再校验/规范化 source_repo_url。
+	effectiveAllowClone := body["allow_clone"]
+	if _, ok := body["allow_clone"]; !ok {
+		effectiveAllowClone = existing["allow_clone"]
+	}
+	existingRepo := existing["source_repo_url"]
+	if repo, apply, err := resolveSourceRepoForSave(effectiveAllowClone, patchSourceRepo, userSetSourceRepo, existingRepo); err != nil {
+		return nil, err
+	} else if apply {
+		body["source_repo_url"] = repo
 	}
 
 	// Console info save: published apps keep be_public=1 while writing the sketch.

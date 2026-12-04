@@ -11,6 +11,7 @@ func AppFieldsSchema() json.RawMessage {
 			{"field": "scene", "type": "option", "required": true, "notes": "string id from app_scenarios_array"},
 			{"field": "allow_clone", "type": "option", "required": true, "values": []int{0, 1}},
 			{"field": "allow_commerce", "type": "option", "required": true, "values": []int{0, 1}},
+			{"field": "source_repo_url", "type": "url", "required_when": "allow_clone=1", "notes": "HTTPS only; github.com/gitee.com/gitlab.com; path owner/repo; strip www./.git/trailing slash; reject userinfo/query/hash. Required when allow_clone=1 (including activity implicit enable). Chinese errors match Hub."},
 			{"field": "images", "type": "image_url_array", "required": true, "formats": []string{"JPG", "GIF", "PNG", "WebP"}, "max_count": 16, "max_bytes_per_image": 5242880, "notes": "first image is cover; prefer 4:3; Console infoForm maxImageCount=16 / max-size=5MB"},
 			{"field": "license", "type": "text", "required": false},
 			{"field": "be_public", "type": "lifecycle", "values": map[string]string{"0": "private", "1": "public(ops)", "2": "pending_review"}, "notes": "Agent submit review uses privacy=2; never send 1"},

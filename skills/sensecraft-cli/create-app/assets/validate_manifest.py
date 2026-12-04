@@ -26,12 +26,54 @@ IMAGES_MAX = 16
 NAME_MAX = 60      # UTF-16 code units, Console-aligned
 EXCERPT_MAX = 300  # UTF-16 code units
 SCENE_RE = re.compile(r"^[0-9]+$")
+# 与 Hub sourceRepoUrl.js / CLI Go 校验同一套平台白名单
+ALLOWED_SOURCE_REPO_HOSTS = {"github.com", "gitee.com", "gitlab.com"}
+MSG_SOURCE_REPO_FORMAT = "请输入有效的源码仓库地址，格式为 https://域名/owner/repo。"
 TEXT_BLOCK_TYPES = {"step", "paragraph", "h1", "h2", "h3", "h4", "h5", "h6",
                     "bullet", "number", "todo", "quote", "code", "divider"}
+
+
+def _normalize_source_repo_url(raw):
+    """规范化二次创作源码仓；成功返回 (True, url)，失败返回 (False, 中文错误)。"""
+    text = (raw or "").strip()
+    if not text:
+        return False, MSG_SOURCE_REPO_FORMAT
+    try:
+        parts = urlsplit(text)
+    except Exception:
+        return False, MSG_SOURCE_REPO_FORMAT
+    if parts.scheme.lower() != "https":
+        return False, MSG_SOURCE_REPO_FORMAT
+    if parts.username or parts.password or parts.query or parts.fragment:
+        return False, MSG_SOURCE_REPO_FORMAT
+    host = (parts.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    if host not in ALLOWED_SOURCE_REPO_HOSTS:
+        return False, MSG_SOURCE_REPO_FORMAT
+    path = parts.path or ""
+    path = path.rstrip("/")
+    if path.lower().endswith(".git"):
+        path = path[:-4]
+    segs = [s for s in path.split("/") if s]
+    if len(segs) != 2:
+        return False, MSG_SOURCE_REPO_FORMAT
+    owner, repo = segs[0], segs[1]
+    if "?" in owner or "#" in owner or "?" in repo or "#" in repo:
+        return False, MSG_SOURCE_REPO_FORMAT
+    return True, f"https://{host}/{owner}/{repo}"
 # Modern deployment.blocks uses one config envelope for every tool. Keep these
 # config-relative fields aligned with internal/service/app_tool_blocks.go.
 TOOL_CONFIG_FIELDS = {
-    "flash-firmware": {"device_id", "device_type", "flash_mode", "firmware_url", "firmware_name", "firmware_size", "flash_address", "project_zip_url", "project_zip_name", "project_zip_size", "precheck_fields", "muse_gadget", "full_flash"},
+    "flash-firmware": {
+        "device_id", "device_type", "flash_mode", "firmware_url", "firmware_name", "firmware_size",
+        "flash_address", "project_zip_url", "project_zip_name", "project_zip_size", "precheck_fields",
+        "muse_gadget", "full_flash",
+        # codecraft-flash Hub 部署扩展键（与 CLI app_tool_blocks.go 白名单对齐）
+        "write_policy", "mcu_target", "mcu_variant", "firmware_sha256", "flash_baud_rate",
+        "flash_ranges", "flash_upgrade_ranges", "flash_selected_ranges",
+        "post_flash_config", "sensecraft_capabilities",
+    },
     "deploy-ai-model": {"model", "device_type", "powerMode", "conf", "iou", "threshold", "triggerAction", "deploy_tool_entry", "firmware_url"},
     "ai-vibration": {"detectionType", "deviceType", "windowSize", "isPower", "gpio", "dStatus"},
     "deploy-container-app": {"app_id", "app_key", "app_display_name", "app_icon", "app_description", "architecture", "architectures", "version", "version_options", "install_form", "merged_service", "user_override_flags", "form_field_values", "raw_by_version", "detail_form_fields"},
@@ -236,7 +278,7 @@ def main():
         vio("identity.created_at must be an RFC3339 timestamp with timezone or null")
 
     info = m.get("info", {})
-    if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "license", "author", "activity_id"}:
+    if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "source_repo_url", "license", "author", "activity_id"}:
         vio("info contains unsupported fields; use the documented app info keys")
     name = info.get("app_name", "")
     if not isinstance(name, str) or not name.strip():
@@ -259,6 +301,28 @@ def main():
     for key in ("license", "author"):
         if not isinstance(info.get(key), str):
             vio(f"info.{key} must be a string (empty is allowed)")
+    # Hub v1.2：allow_clone=1 时源码仓必填；规则与 Hub/CLI Go 校验对齐（三平台 HTTPS 根地址）
+    repo = info.get("source_repo_url")
+    if info.get("allow_clone") == 1:
+        if not isinstance(repo, str) or not repo.strip():
+            vio("开启允许二次创作后，请填写源码仓库地址。")
+        else:
+            ok, msg = _normalize_source_repo_url(repo)
+            if not ok:
+                vio(msg)
+            else:
+                info["source_repo_url"] = msg
+    elif repo is None:
+        pass  # 关闭二次创作时允许 null/省略
+    elif isinstance(repo, str):
+        if repo.strip():
+            ok, msg = _normalize_source_repo_url(repo)
+            if not ok:
+                vio(msg)
+            else:
+                info["source_repo_url"] = msg
+    else:
+        vio("info.source_repo_url must be a string, null, or omitted")
     activity_id = info.get("activity_id")
     if activity_id is not None and (type(activity_id) is not int or not 0 < activity_id <= 2**63 - 1):
         vio("info.activity_id must be a positive integer within the CLI's int64 range, or null/omitted for no activity")

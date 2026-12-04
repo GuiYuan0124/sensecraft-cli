@@ -2,11 +2,23 @@ package service
 
 import (
 	"fmt"
+	"log"
 	"path"
 	"regexp"
 	"strconv"
 	"strings"
 )
+
+const flashConfigLogPrefix = "[flash_config]"
+
+// precheck Field 仅允许与 codecraft-flash Field 契约一致的键；历史 info 拒绝，tooltip 为 Hub v1.2 可选展示文案。
+var precheckFieldAllowedKeys = map[string]struct{}{
+	"key": {}, "name": {}, "type": {}, "required": {}, "secret": {}, "default": {}, "tooltip": {},
+}
+
+var precheckFieldTypes = map[string]struct{}{
+	"string": {}, "integer": {},
+}
 
 // These are config-relative paths for modern deployment.blocks entries.
 // Legacy deployment[].tools[] flattened fields are a different wire format.
@@ -16,6 +28,10 @@ var appToolConfigKeys = map[string][]string{
 		"firmware_url", "firmware_name", "firmware_size", "flash_address",
 		"project_zip_url", "project_zip_name", "project_zip_size", "precheck_fields",
 		"muse_gadget", "full_flash",
+		// codecraft-flash Hub 部署块扩展键：CLI 白名单放行，结构深校验留给 flash SDK / Hub。
+		"write_policy", "mcu_target", "mcu_variant", "firmware_sha256", "flash_baud_rate",
+		"flash_ranges", "flash_upgrade_ranges", "flash_selected_ranges",
+		"post_flash_config", "sensecraft_capabilities",
 	},
 	"deploy-ai-model": {
 		"model", "model.type", "model.model", "device_type", "powerMode", "conf", "iou", "threshold", "triggerAction", "deploy_tool_entry", "firmware_url",
@@ -293,6 +309,7 @@ func flashFirmwareConfigHasPayload(cfg map[string]any) bool {
 	for _, key := range []string{
 		"firmware_url", "firmware_name", "firmware_size", "flash_address", "flash_mode",
 		"project_zip_url", "project_zip_name", "project_zip_size", "device_type",
+		"write_policy", "mcu_target", "mcu_variant", "firmware_sha256",
 	} {
 		if strings.TrimSpace(stringFromMap(cfg, key)) != "" {
 			return true
@@ -305,6 +322,24 @@ func flashFirmwareConfigHasPayload(cfg map[string]any) bool {
 		return true
 	}
 	if _, ok := cfg["precheck_fields"]; ok {
+		return true
+	}
+	if _, ok := cfg["post_flash_config"]; ok {
+		return true
+	}
+	if _, ok := cfg["flash_ranges"]; ok {
+		return true
+	}
+	if _, ok := cfg["flash_upgrade_ranges"]; ok {
+		return true
+	}
+	if _, ok := cfg["flash_selected_ranges"]; ok {
+		return true
+	}
+	if _, ok := cfg["flash_baud_rate"]; ok {
+		return true
+	}
+	if _, ok := cfg["sensecraft_capabilities"]; ok {
 		return true
 	}
 	return false
@@ -520,6 +555,72 @@ func validateAppToolBlock(block map[string]any, kind string, index int, material
 	if err := validateFlashFirmwareShape(label, cfg, materials); err != nil {
 		return err
 	}
+	// Hub v1.2：precheck_fields 与 codecraft-flash Field 对齐；其余 flash 扩展键仅放行。
+	if err := validateFlashPrecheckFields(label, cfg); err != nil {
+		return err
+	}
+	if caps, ok := cfg["sensecraft_capabilities"]; ok && caps != nil {
+		if _, isArr := caps.([]any); !isArr {
+			log.Printf("%s sensecraft_capabilities 须为数组", flashConfigLogPrefix)
+			return fmt.Errorf("%s: config.sensecraft_capabilities must be an array", label)
+		}
+	}
+	return nil
+}
+
+// validateFlashPrecheckFields 校验烧录后参数字段定义。
+// 空数组表示省略参数步骤（合法）；拒绝未知键（含历史 info）。
+func validateFlashPrecheckFields(label string, cfg map[string]any) error {
+	raw, ok := cfg["precheck_fields"]
+	if !ok || raw == nil {
+		return nil
+	}
+	fields, ok := raw.([]any)
+	if !ok {
+		log.Printf("%s precheck_fields 非数组", flashConfigLogPrefix)
+		return fmt.Errorf("%s: config.precheck_fields must be an array", label)
+	}
+	for i, item := range fields {
+		field, ok := item.(map[string]any)
+		if !ok {
+			log.Printf("%s precheck_fields[%d] 非对象", flashConfigLogPrefix, i)
+			return fmt.Errorf("%s: config.precheck_fields[%d] must be an object", label, i)
+		}
+		for k := range field {
+			if _, allowed := precheckFieldAllowedKeys[k]; !allowed {
+				// 与 flash SDK deny_unknown_fields 一致；info 等需先扩契约再放行。
+				log.Printf("%s 拒绝未知 Field 键 %q index=%d", flashConfigLogPrefix, k, i)
+				return fmt.Errorf("%s: config.precheck_fields[%d] has unsupported key %q (allowed: key,name,type,required,secret,default,tooltip)", label, i, k)
+			}
+		}
+		key := strings.TrimSpace(stringFromMap(field, "key"))
+		if key == "" {
+			return fmt.Errorf("%s: config.precheck_fields[%d] requires non-empty string key", label, i)
+		}
+		if strings.TrimSpace(stringFromMap(field, "name")) == "" {
+			return fmt.Errorf("%s: config.precheck_fields[%d] (%s) requires non-empty string name", label, i, key)
+		}
+		typ := stringFromMap(field, "type")
+		if _, ok := precheckFieldTypes[typ]; !ok {
+			return fmt.Errorf("%s: config.precheck_fields[%d] (%s) type must be \"string\" or \"integer\"", label, i, key)
+		}
+		if v, present := field["required"]; present {
+			if _, ok := v.(bool); !ok {
+				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) required must be a boolean", label, i, key)
+			}
+		}
+		if v, present := field["secret"]; present {
+			if _, ok := v.(bool); !ok {
+				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) secret must be a boolean", label, i, key)
+			}
+		}
+		if v, present := field["tooltip"]; present {
+			if _, ok := v.(string); !ok {
+				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) tooltip must be a string", label, i, key)
+			}
+		}
+	}
+	log.Printf("%s 校验通过 fields=%d", flashConfigLogPrefix, len(fields))
 	return nil
 }
 

@@ -40,6 +40,9 @@ func TestFlashFirmwareCatalogKeys(t *testing.T) {
 		"project_zip_url", "project_zip_name", "project_zip_size", "precheck_fields",
 		"muse_gadget",
 		"full_flash",
+		"write_policy", "mcu_target", "mcu_variant", "firmware_sha256", "flash_baud_rate",
+		"flash_ranges", "flash_upgrade_ranges", "flash_selected_ranges",
+		"post_flash_config", "sensecraft_capabilities",
 	}
 	if len(keys) != len(want) {
 		t.Fatalf("config_keys=%v", keys)
