@@ -33,9 +33,10 @@ Integer, currently `1`. Optional backward-compatible fields such as `info.activi
 | `scene` | string id from `app_scenarios_array` (`sensecraft-cli model constants`) |
 | `license` | string, may be `""` |
 | `author` | string; use the authenticated account when established, or an explicitly chosen author; otherwise `""`. Do not invent an account from `auth info` |
-| `allow_clone` | integer `0` or `1` only in the canonical manifest; no implicit default |
+| `allow_clone` | integer `0` or `1` only in the canonical manifest; platform in-product clone; no implicit default |
+| `allow_remix` | integer `0` or `1`; Hub v1.2 secondary creation switch; independent of `allow_clone` |
 | `allow_commerce` | integer `0` or `1` only in the canonical manifest; no implicit default |
-| `source_repo_url` | HTTPS source repo when `allow_clone=1` (required then, including activity implicit enable). Hosts: `github.com` / `gitee.com` / `gitlab.com` only; path exactly `owner/repo`; strip `www.` / trailing slash / `.git`; reject userinfo/query/hash. `null`/absent only when clone is off. See [app-fields.md](../../references/app-fields.md) |
+| `source_repo_url` | HTTPS source repo when `allow_remix=1` (required then). Hosts: `github.com` / `gitee.com` / `gitlab.com` only; path exactly `owner/repo`; strip `www.` / trailing slash / `.git`; reject userinfo/query/hash. `null`/absent only when remix is off. See [app-fields.md](../../references/app-fields.md) |
 | `activity_id` | optional positive integer from the current `app activity list`, within the CLI's int64 range. `null`/absent means no join selected for a new app; never use `0` or a string |
 
 Full field compliance: [../../references/app-fields.md](../../references/app-fields.md).
@@ -94,7 +95,7 @@ Names are non-empty strings and quantities are integer strings from `"1"` to `"9
 
 A hash alone cannot support field-level diffs or a three-way merge after local edits. After verifying the saved sketch and BOM, retain the exact normalized comparison object in `.sensecraft/<manifest-stem>.baseline.json`. This file is the last verified snapshot, not the current app source. Preserve it between sessions; keep it out of the API payload. Updating the review notes must not destroy the baseline.
 
-Build that object as `{"info": {...}, "images": ["<URL>", ...], "deployment": {...}, "materials": [...]}` using the stable info fields (`app_name`, `excerpt`, `scene`, `license`, `author`, `allow_clone`, `allow_commerce`, `source_repo_url`), ordered image URLs, complete deployment, and BOM. Exclude the optional join instruction `activity_id` from this `info` projection; review notes retain that action's evidence/result. Accept only understood server normalization; reconcile it into the canonical manifest before recording success. Compare normalized saved values with the intended values first. A partial save or unresolved difference must not advance `last_pushed_*` or replace the baseline.
+Build that object as `{"info": {...}, "images": ["<URL>", ...], "deployment": {...}, "materials": [...]}` using the stable info fields (`app_name`, `excerpt`, `scene`, `license`, `author`, `allow_clone`, `allow_commerce`, `allow_remix`, `source_repo_url`), ordered image URLs, complete deployment, and BOM. Exclude the optional join instruction `activity_id` from this `info` projection; review notes retain that action's evidence/result. Accept only understood server normalization; reconcile it into the canonical manifest before recording success. Compare normalized saved values with the intended values first. A partial save or unresolved difference must not advance `last_pushed_*` or replace the baseline.
 
 **Hash algorithm:** serialize the comparison object as UTF-8 canonical JSON with sorted keys, no insignificant whitespace, and Unicode preserved (`json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`). Hash those bytes with SHA-256 and prefix the full hexadecimal digest with `sha256:`. Array order is significant.
 
@@ -152,8 +153,9 @@ The template is a blank scaffold; the snapshot below illustrates a filled, cover
     "scene": "5",
     "license": "MIT",
     "author": "maker@example.com",
-    "allow_clone": 1,
+    "allow_clone": 0,
     "allow_commerce": 0,
+    "allow_remix": 1,
     "source_repo_url": "https://github.com/example/lap-timer",
     "activity_id": null
   },
@@ -226,7 +228,7 @@ The template is a blank scaffold; the snapshot below illustrates a filled, cover
     "local_revision": 1,
     "last_pushed_revision": 1,
     "last_pushed_at": "2026-10-28T08:01:00Z",
-    "last_pushed_hash": "sha256:276ac18be4702649bd40513b7c9398bb235c30283fc094e34fe76ecbdaf286d0"
+    "last_pushed_hash": "sha256:a7a3e9a4bd9687261424fe0a65bc3e6a1fa3011b4494f05d1f265394a7670fe6"
   }
 }
 ```

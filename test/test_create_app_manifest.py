@@ -26,7 +26,7 @@ class ManifestValidationTests(unittest.TestCase):
         self.manifest = json.loads((SKILL / "assets/manifest-template.json").read_text())
         self.manifest["info"].update(
             app_name="Timer", excerpt="Time laps on the display.", scene="5",
-            allow_clone=1, allow_commerce=0,
+            allow_clone=0, allow_commerce=0, allow_remix=1,
             source_repo_url="https://github.com/seeed/timer-demo",
         )
         self.manifest["deployment"]["blocks"] = [{

@@ -166,12 +166,20 @@ func TestResolveSourceRepoForSave(t *testing.T) {
 	}
 }
 
-func TestUpdateAppRequiresSourceRepoWhenAllowClone(t *testing.T) {
+func TestUpdateAppRequiresSourceRepoWhenAllowRemix(t *testing.T) {
 	s := sandboxAppSvc()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bad.json")
-	// 显式空串：即使 sandbox 草稿已有地址，也按「本次传了空」拒绝。
-	payload := `{"app_name":"Clone On","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"source_repo_url":"","images":["https://example.invalid/a.png"]}`
+	// allow_clone=1 不再要求源码仓
+	cloneOnly := `{"app_name":"Clone On","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"allow_remix":0,"source_repo_url":"","images":["https://example.invalid/a.png"]}`
+	if err := os.WriteFile(path, []byte(cloneOnly), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateApp(AppUpdateParams{AppID: "sandbox-app-1", FromJSON: path, Yes: true}); err != nil {
+		t.Fatalf("allow_clone alone must not require source_repo_url: %v", err)
+	}
+	// allow_remix=1 + 空源码仓应拒绝
+	payload := `{"app_name":"Remix On","excerpt":"hi","scene":"5","allow_clone":0,"allow_commerce":0,"allow_remix":1,"source_repo_url":"","images":["https://example.invalid/a.png"]}`
 	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +187,7 @@ func TestUpdateAppRequiresSourceRepoWhenAllowClone(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "开启允许二次创作后，请填写源码仓库地址") {
 		t.Fatalf("got %v", err)
 	}
-	good := `{"app_name":"Clone On","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"source_repo_url":"https://github.com/seeed/demo","images":["https://example.invalid/a.png"]}`
+	good := `{"app_name":"Remix On","excerpt":"hi","scene":"5","allow_clone":0,"allow_commerce":0,"allow_remix":1,"source_repo_url":"https://github.com/seeed/demo","images":["https://example.invalid/a.png"]}`
 	if err := os.WriteFile(path, []byte(good), 0o600); err != nil {
 		t.Fatal(err)
 	}

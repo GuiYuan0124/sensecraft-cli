@@ -2,8 +2,9 @@
   "app_name": "Skill体验测试应用",
   "excerpt": "用 sensecraft-cli / sensecraft-apps skill 创建的测试应用，用于验证应用广场创建、文档块与 BOM 流程。",
   "scene": "6",
-  "allow_clone": 1,
+  "allow_clone": 0,
   "allow_commerce": 0,
+  "allow_remix": 0,
   "license": "MIT",
   "images": [
     "https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/img/xiaoesp32s3sense.jpg"

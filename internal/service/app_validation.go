@@ -64,6 +64,12 @@ func validateAppInfoPatch(body map[string]any) error {
 			return err
 		}
 	}
+	// Hub v1.2：二次创作开关，与平台内 allow_clone 解耦
+	if _, ok := body["allow_remix"]; ok {
+		if err := validateAppAllowFlag(body, "allow_remix"); err != nil {
+			return err
+		}
+	}
 	if _, ok := body["images"]; ok {
 		if body["images"] == nil {
 			return fmt.Errorf("images is required (non-empty URL array; at least 1, max %d)", MaxAppImageCount)
@@ -81,8 +87,8 @@ func validateAppInfoPatch(body map[string]any) error {
 			}
 		}
 	}
-	// source_repo_url 的「必填」依赖最终 allow_clone（含活动隐式开启），
-	// 在 applyAppPatch 解析 allow_clone 之后走 resolveSourceRepoForSave。
+	// source_repo_url 的「必填」依赖最终 allow_remix，
+	// 在 applyAppPatch 解析 allow_remix 之后走 resolveSourceRepoForSave。
 	// 这里只对「本次显式传入且非空」的值做格式校验，尽早失败。
 	if raw, ok := body["source_repo_url"]; ok && raw != nil {
 		if text, isStr := raw.(string); isStr {
@@ -157,20 +163,21 @@ func sourceRepoPathSegments(pathname string) []string {
 	return segs
 }
 
-// resolveSourceRepoForSave 按 allow_clone 规则处理源码仓字段（对齐 Hub）。
+// resolveSourceRepoForSave 按 allow_remix（二次创作）规则处理源码仓字段（对齐 Hub）。
+// 故意不读 allow_clone：平台内 Clone 与二次创作是两套能力。
 // - 开启二次创作：必填合法地址，返回规范化 URL
 // - 关闭：可不填；未改字段则不动（ok=false）；空串存空；非空仍规范化
 // touched 表示 patch 是否显式携带 source_repo_url（合并前判断）。
-func resolveSourceRepoForSave(allowClone any, rawURL any, touched bool, existingURL any) (normalized string, apply bool, err error) {
-	cloneOn := allowCloneIsOne(allowClone)
-	if b, ok := allowClone.(bool); ok && b {
-		cloneOn = true
+func resolveSourceRepoForSave(allowRemix any, rawURL any, touched bool, existingURL any) (normalized string, apply bool, err error) {
+	remixOn := allowCloneIsOne(allowRemix)
+	if b, ok := allowRemix.(bool); ok && b {
+		remixOn = true
 	}
-	if s, ok := allowClone.(string); ok && strings.TrimSpace(s) == "1" {
-		cloneOn = true
+	if s, ok := allowRemix.(string); ok && strings.TrimSpace(s) == "1" {
+		remixOn = true
 	}
 
-	if cloneOn {
+	if remixOn {
 		candidate := existingURL
 		if touched {
 			candidate = rawURL
@@ -178,7 +185,7 @@ func resolveSourceRepoForSave(allowClone any, rawURL any, touched bool, existing
 		text, ok := candidate.(string)
 		if !ok || strings.TrimSpace(text) == "" {
 			// 开启二次创作时地址必填：patch 未带则回退已有值，仍空则报中文必填错误。
-			log.Printf("%s allow_clone=1 缺少源码仓地址 touched=%v", sourceRepoURLLogPrefix, touched)
+			log.Printf("%s allow_remix=1 缺少源码仓地址 touched=%v", sourceRepoURLLogPrefix, touched)
 			return "", false, fmt.Errorf("%s", msgSourceRepoRequired)
 		}
 		out, err := normalizeSourceRepoURL(text)

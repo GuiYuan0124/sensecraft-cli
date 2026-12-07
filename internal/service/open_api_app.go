@@ -281,6 +281,8 @@ func sandboxAppView(p AppViewParams) json.RawMessage {
 		"scene":          1,
 		"allow_clone":    allowClone,
 		"allow_commerce": 0,
+		// sandbox 默认不开启二次创作；需要源码仓的用例显式传 allow_remix
+		"allow_remix": 0,
 		"images": []any{
 			map[string]any{"url": "https://example.invalid/sandbox-cover.jpg"},
 		},
@@ -290,12 +292,7 @@ func sandboxAppView(p AppViewParams) json.RawMessage {
 		"is_sketch":  sketch,
 		"deployment": map[string]any{"blocks": sandboxRecameraAppBlocks(p.AppID)},
 		"materials":  []any{},
-	}
-	// Hub v1.2：allow_clone=1 时源码仓必填；sandbox 给合法默认值避免无关用例被绊倒。
-	if allowClone == 1 {
-		view["source_repo_url"] = "https://github.com/seeed/sandbox-app"
-	} else {
-		view["source_repo_url"] = ""
+		"source_repo_url": "",
 	}
 	raw, _ := json.Marshal(view)
 	return raw

@@ -278,7 +278,7 @@ def main():
         vio("identity.created_at must be an RFC3339 timestamp with timezone or null")
 
     info = m.get("info", {})
-    if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "source_repo_url", "license", "author", "activity_id"}:
+    if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "allow_remix", "source_repo_url", "license", "author", "activity_id"}:
         vio("info contains unsupported fields; use the documented app info keys")
     name = info.get("app_name", "")
     if not isinstance(name, str) or not name.strip():
@@ -295,15 +295,15 @@ def main():
         vio("info.scene must be a numeric string id from app_scenarios_array")
     elif scene_ids and scene not in scene_ids:
         vio("info.scene is not in the supplied app_scenarios_array ids")
-    for flag in ("allow_clone", "allow_commerce"):
+    for flag in ("allow_clone", "allow_commerce", "allow_remix"):
         if type(info.get(flag)) is not int or info[flag] not in (0, 1):
             vio(f"info.{flag} must be integer 0 or 1")
     for key in ("license", "author"):
         if not isinstance(info.get(key), str):
             vio(f"info.{key} must be a string (empty is allowed)")
-    # Hub v1.2：allow_clone=1 时源码仓必填；规则与 Hub/CLI Go 校验对齐（三平台 HTTPS 根地址）
+    # Hub v1.2：allow_remix=1 时源码仓必填；与平台内 allow_clone 解耦
     repo = info.get("source_repo_url")
-    if info.get("allow_clone") == 1:
+    if info.get("allow_remix") == 1:
         if not isinstance(repo, str) or not repo.strip():
             vio("开启允许二次创作后，请填写源码仓库地址。")
         else:

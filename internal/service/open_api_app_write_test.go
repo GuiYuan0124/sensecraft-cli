@@ -769,8 +769,9 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 				"code": 0,
 				"data": map[string]any{
 					"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"},
-					// 活动会隐式 allow_clone=1，需已有合法源码仓供 resolve 回退。
-					"source_repo_url": "https://github.com/seeed/demo",
+					// 活动仅隐式 allow_clone=1，不再要求源码仓；allow_remix 默认关。
+					"allow_remix": 0,
+					"source_repo_url": "",
 				},
 			})
 		case enum.AIApiPathAppUpdate:
