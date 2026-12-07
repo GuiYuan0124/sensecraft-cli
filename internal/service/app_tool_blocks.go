@@ -612,9 +612,19 @@ func validateFlashPrecheckFields(label string, cfg map[string]any) error {
 				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) required must be a boolean", label, i, key)
 			}
 		}
+		secret := false
 		if v, present := field["secret"]; present {
-			if _, ok := v.(bool); !ok {
+			b, ok := v.(bool)
+			if !ok {
 				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) secret must be a boolean", label, i, key)
+			}
+			secret = b
+		}
+		// 煜煜口径：密钥类参数标 secret，禁止 default（真实值只在烧录时填写）
+		if secret {
+			if _, hasDefault := field["default"]; hasDefault {
+				log.Printf("%s secret 字段禁止 default key=%s", flashConfigLogPrefix, key)
+				return fmt.Errorf("%s: config.precheck_fields[%d] (%s) secret fields must not set default", label, i, key)
 			}
 		}
 		if v, present := field["tooltip"]; present {

@@ -131,6 +131,14 @@ func TestFlashPrecheckFieldsShape(t *testing.T) {
 		t.Fatalf("expected type error, got %v", err)
 	}
 
+	badSecretDefault := base()
+	badSecretDefault["config"].(map[string]any)["precheck_fields"] = []any{
+		map[string]any{"key": "wifi_password", "name": "Wi-Fi password", "type": "string", "secret": true, "default": "nope"},
+	}
+	if err := ValidateDeploymentBlocks(toolBlockBody(badSecretDefault)); err == nil || !strings.Contains(err.Error(), "must not set default") {
+		t.Fatalf("expected secret default reject, got %v", err)
+	}
+
 	badCaps := base()
 	badCaps["config"].(map[string]any)["sensecraft_capabilities"] = map[string]any{"a": 1}
 	if err := ValidateDeploymentBlocks(toolBlockBody(badCaps)); err == nil || !strings.Contains(err.Error(), "sensecraft_capabilities") {

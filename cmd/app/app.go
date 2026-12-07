@@ -35,6 +35,8 @@ func NewAppCmd() *cobra.Command {
 	cmd.AddCommand(newAppDeleteCmd())
 	cmd.AddCommand(newAppCloneCmd())
 	cmd.AddCommand(newAppBOMCmd())
+	cmd.AddCommand(newAppPrecheckCmd())
+	cmd.AddCommand(newAppClassifySceneCmd())
 	return cmd
 }
 
@@ -763,5 +765,143 @@ Custom row: omit id; name, quantity, note, buy_url`,
 	cmd.Flags().BoolVar(&sandbox, "sandbox", false, "Sandbox mode")
 	_ = cmd.MarkFlagRequired("id")
 	_ = cmd.MarkFlagRequired("from-json")
+	return cmd
+}
+
+// newAppPrecheckCmd 发布/上传前自检：场景合理性、明文密钥、Wi-Fi→precheck_fields 建议。
+// 离线命令，不需要 Access Key；默认不改文件，--apply-suggestions 才写入声明（无真实值）。
+func newAppPrecheckCmd() *cobra.Command {
+	var (
+		manifest string
+		bins     []string
+		apply    bool
+		skipAI   bool
+	)
+	cmd := &cobra.Command{
+		Use:   "precheck",
+		Short: "Publish precheck: scene + plaintext secrets → precheck_fields (offline)",
+		Long: `Scan a local Hub manifest (and optional firmware .bin) before upload/publish.
+
+Rules first (wifi_password / api_key / secret-shaped values), then optional AI for edge cases.
+On hit: fails and suggests precheck_fields declarations (secret=true, no default).
+Never prints secret values. Does not patch binaries — recompile without plaintext.
+
+LLM: SENSECRAFT_LLM_API_KEY (or OPENAI_API_KEY), SENSECRAFT_LLM_BASE_URL, SENSECRAFT_LLM_MODEL.
+Missing key → mock. Set SENSECRAFT_LLM_MOCK=1 to force mock.
+
+Examples:
+  sensecraft-cli app precheck --manifest codecraft-app.json
+  sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
+  sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := service.RunPublishPrecheck(service.PublishPrecheckOptions{
+				ManifestPath:     manifest,
+				BinPaths:         bins,
+				ApplySuggestions: apply,
+				SkipAI:           skipAI,
+			})
+			if err != nil {
+				return err
+			}
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(res); err != nil {
+				return err
+			}
+			if !res.OK {
+				return fmt.Errorf("publish precheck failed (%d finding(s)); remove plaintext secrets and declare precheck_fields", len(res.Findings))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&manifest, "manifest", "", "Path to codecraft-app.json (required)")
+	cmd.Flags().StringArrayVar(&bins, "bin", nil, "Firmware .bin to scan for embedded plaintext secrets (repeatable)")
+	cmd.Flags().BoolVar(&apply, "apply-suggestions", false, "Write suggested precheck_fields into the manifest (no secret values)")
+	cmd.Flags().BoolVar(&skipAI, "skip-ai", false, "Rules only; do not call LLM / mock classify")
+	_ = cmd.MarkFlagRequired("manifest")
+	return cmd
+}
+
+// newAppClassifySceneCmd 本地场景分类：简介进、场景 id 1–7 出（规则优先，其余 AI/mock）。
+func newAppClassifySceneCmd() *cobra.Command {
+	var (
+		name   string
+		excerpt string
+		intro  string
+		oldScene string
+		fromJSON string
+	)
+	cmd := &cobra.Command{
+		Use:   "classify-scene",
+		Short: "Classify Hub scene id 1–7 (rules + AI/mock, offline)",
+		Long: `Classify an application into Hub scenes 1–7.
+
+If --old-scene is set, apply the same remap rules as Hub hubSceneRemap first;
+only AI-needed old ids call the model/mock.
+
+LLM env: SENSECRAFT_LLM_API_KEY / OPENAI_API_KEY, SENSECRAFT_LLM_BASE_URL, SENSECRAFT_LLM_MODEL, SENSECRAFT_LLM_MOCK.
+
+Examples:
+  sensecraft-cli app classify-scene --name "Home light" --excerpt "control lamps over Wi-Fi"
+  sensecraft-cli app classify-scene --from-json app.json
+  sensecraft-cli app classify-scene --old-scene 6 --name "Lesson kit"`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(fromJSON) != "" {
+				raw, err := os.ReadFile(fromJSON)
+				if err != nil {
+					return err
+				}
+				var root map[string]any
+				if err := json.Unmarshal(raw, &root); err != nil {
+					return err
+				}
+				info, _ := root["info"].(map[string]any)
+				if info == nil {
+					info = root
+				}
+				if name == "" {
+					name = fmt.Sprint(info["app_name"])
+				}
+				if excerpt == "" {
+					excerpt = fmt.Sprint(info["excerpt"])
+				}
+				if oldScene == "" {
+					if v, ok := info["scene"]; ok {
+						oldScene = fmt.Sprint(v)
+					}
+				}
+			}
+			out := map[string]any{}
+			if strings.TrimSpace(oldScene) != "" {
+				kind, mapped, reason := service.ResolveOldSceneRule(oldScene)
+				out["old_scene"] = oldScene
+				out["rule_kind"] = string(kind)
+				out["rule_reason"] = reason
+				if kind == service.OldSceneRule || kind == service.OldSceneOther {
+					if mapped != nil {
+						out["scene_id"] = *mapped
+						out["source"] = "rule"
+					}
+					enc := json.NewEncoder(cmd.OutOrStdout())
+					enc.SetIndent("", "  ")
+					return enc.Encode(out)
+				}
+			}
+			id, src, err := service.ClassifyHubScene(name, excerpt, intro)
+			if err != nil {
+				return err
+			}
+			out["scene_id"] = id
+			out["source"] = src
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			enc.SetIndent("", "  ")
+			return enc.Encode(out)
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "App name")
+	cmd.Flags().StringVar(&excerpt, "excerpt", "", "Short excerpt")
+	cmd.Flags().StringVar(&intro, "introduction", "", "Longer introduction / body text")
+	cmd.Flags().StringVar(&oldScene, "old-scene", "", "Optional old scene id for Hub remap rules")
+	cmd.Flags().StringVar(&fromJSON, "from-json", "", "Read app_name/excerpt/scene from a JSON file")
 	return cmd
 }
