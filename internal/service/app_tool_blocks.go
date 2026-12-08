@@ -264,6 +264,8 @@ func flashMaterialsFromBody(body map[string]any) []map[string]any {
 	return out
 }
 
+// isSupportedFlashAddress 允许的单文件 flash_address（与 codecraft-flash 非 0 写入对齐）。
+// 不含 0x20000：Muse 应用偏移由站点多段路径写入，不进 Hub 单字段。
 func isSupportedFlashAddress(addr string) bool {
 	switch strings.TrimSpace(addr) {
 	case "0x0", "0x4000", "0x10000", "0x90000":
@@ -511,8 +513,9 @@ func validateAppToolBlock(block map[string]any, kind string, index int, material
 		return fmt.Errorf("%s: config.flash_mode must be \"bin\" or \"zip\" (got %q); .hex is only selected inside Grove Beginner bin mode when the file itself is .hex", label, mode)
 	}
 	address, _ := cfg["flash_address"].(string)
-	if address != "" && address != "0x0" && address != "0x4000" && address != "0x10000" && address != "0x90000" {
-		return fmt.Errorf("%s: unsupported config.flash_address %q — allowed values are 0x0, 0x4000, 0x10000, 0x90000 (never 0x20000; Muse app offset is applied by the site). See sensecraft-cli app blocks → flash-firmware.device_defaults", label, address)
+	// 与 codecraft-flash 一致：显式放行应用区非 0（0x90000 / 0x10000 / 0x4000）；Muse 0x20000 仍禁止写入该字段。
+	if address != "" && !isSupportedFlashAddress(address) {
+		return fmt.Errorf("%s: unsupported config.flash_address %q — allowed values are 0x0, 0x4000, 0x10000, 0x90000 (never 0x20000; Muse app offset is applied by the site multi-segment path). See sensecraft-cli app blocks → flash-firmware.device_defaults", label, address)
 	}
 	deviceID := strings.TrimSpace(stringFromMap(cfg, "device_id"))
 	if deviceID == "" && flashFirmwareConfigHasPayload(cfg) {
