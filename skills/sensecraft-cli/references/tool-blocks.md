@@ -125,7 +125,7 @@ A SenseCAP Watcher project that is not joining an activity uploads `merged-binar
 
 CLI does **not** generate firmware. It guides **what to upload** for each supported device’s default `flash_address`.
 
-**Required first step for Agents:**
+**Required first step for Agents** (full flags: [firmware-commands.md](firmware-commands.md)):
 
 ```bash
 sensecraft-cli firmware advise --list
@@ -134,7 +134,7 @@ sensecraft-cli firmware advise --device-id <SKU>
 
 Use JSON `rule` + `upload_guide` (`upload_what` / `do_not_upload`). Same rows are on `app blocks` → `flash-firmware.device_defaults` (no Access Key) and in `build_recipe`.
 
-**ESP firmware-release import (issue #14):** after `codecraft firmware merge` produces a directory with exactly `firmware.bin` + `manifest.json`:
+**ESP firmware-release import:** after `codecraft firmware merge` produces a directory with exactly `firmware.bin` + `manifest.json`:
 
 ```bash
 sensecraft-cli firmware import-release --path <release-dir> --device-id <Hub-SKU>

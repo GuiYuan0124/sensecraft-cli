@@ -81,6 +81,12 @@ TOOL_CONFIG_FIELDS = {
     "aily-blockly": {"project_id", "device_id"},
 }
 FLASH_ADDRESSES = {"0x0", "0x4000", "0x10000", "0x90000"}
+# Align with internal/service/app_tool_blocks.go validateFlashPrecheckFields.
+PRECHECK_FIELD_KEYS = {
+    "key", "name", "type", "required", "secret", "default", "tooltip",
+    "max_bytes", "minimum", "maximum",
+}
+PRECHECK_FIELD_TYPES = {"string", "integer"}
 # Keep aligned with museDeviceTable (muse: true) and tool-blocks.md.
 MUSE_GADGET_SKUS = {
     "114993068", "114993069", "114993070", "114993071",  # Indicator D1 / D1S / D1L / D1Pro
@@ -635,6 +641,68 @@ def main():
                             f"{shape_addr} on device_id {device_id} — that offset expects an application-region .bin "
                             f"(typically ≤ {FLASH_MAX_APP_REGION_BYTES} bytes), not a whole-flash/merged image"
                         )
+                # Hub v1.2：与 CLI Go validateFlashPrecheckFields 对齐（拒绝未知键含 legacy info）
+                raw_pf = cfg.get("precheck_fields")
+                if raw_pf is not None:
+                    if not isinstance(raw_pf, list):
+                        vio(f"{label}: config.precheck_fields must be an array")
+                    else:
+                        for pi, item in enumerate(raw_pf):
+                            if not isinstance(item, dict):
+                                vio(f"{label}: config.precheck_fields[{pi}] must be an object")
+                                continue
+                            bad = set(item) - PRECHECK_FIELD_KEYS
+                            if bad:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] has unsupported key(s) {sorted(bad)!r} "
+                                    f"(allowed: {sorted(PRECHECK_FIELD_KEYS)}; legacy info is rejected)"
+                                )
+                            pkey = item.get("key")
+                            if not isinstance(pkey, str) or not pkey.strip():
+                                vio(f"{label}: config.precheck_fields[{pi}] requires non-empty string key")
+                                pkey = ""
+                            pname = item.get("name")
+                            if not isinstance(pname, str) or not pname.strip():
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) requires non-empty string name"
+                                )
+                            ptype = item.get("type")
+                            if ptype not in PRECHECK_FIELD_TYPES:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) type must be "
+                                    "\"string\" or \"integer\""
+                                )
+                            if "required" in item and type(item["required"]) is not bool:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) required must be a boolean"
+                                )
+                            secret = False
+                            if "secret" in item:
+                                if type(item["secret"]) is not bool:
+                                    vio(
+                                        f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) secret must be a boolean"
+                                    )
+                                else:
+                                    secret = item["secret"]
+                            if secret and "default" in item:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) secret fields must not "
+                                    "set default"
+                                )
+                            if "tooltip" in item and not isinstance(item["tooltip"], str):
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) tooltip must be a string"
+                                )
+                            # bool 是 int 子类，必须用 type() 排除
+                            for num_key in ("max_bytes", "minimum", "maximum"):
+                                if num_key not in item:
+                                    continue
+                                val = item[num_key]
+                                if type(val) is bool or not isinstance(val, (int, float)):
+                                    vio(
+                                        f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) {num_key} "
+                                        "must be a number"
+                                    )
             if block_type == "node-red":
                 if cfg.get("flow_data") is not None and not isinstance(cfg["flow_data"], (dict, list)):
                     vio(f"{label}: config.flow_data must be an object or array, not a JSON string")

@@ -44,18 +44,25 @@ Keep concise evidence and open decisions in `.sensecraft/<manifest-stem>.review.
 
 Read the applicable references in the table **before** doing each part. Build evidence-backed candidates first; serialize after material decisions are resolved.
 
-**App information.** Read [app-fields.md](../references/app-fields.md) in full before synthesizing these fields, including its activity selection guidance. Keep the project's name unless the user chooses a change. Write an excerpt for the intended reader: what it does, who uses it, and the useful outcome. Propose a scene label and its real ID from `app_scenarios_array`. Preserve known choices for `allow_clone` and `allow_commerce`; if unknown, ask rather than inherit template defaults or infer permissions from the license. Resolve author from the authenticated account when established; identify the project license separately. Inspect cover/gallery candidates and keep their order explicit. No cover is allowed for a private draft; note the publishing requirement.
+**App information.** Read [app-fields.md](../references/app-fields.md) in full before synthesizing these fields, including its activity selection guidance. Keep the project's name unless the user chooses a change. Write an excerpt for the intended reader: what it does, who uses it, and the useful outcome. Propose a scene label and its real ID from `app_scenarios_array` (`sensecraft-cli model constants`). Preserve known choices for `allow_clone`, `allow_commerce`, `allow_remix`, and `source_repo_url`; if unknown, ask rather than inherit template defaults or infer permissions from the license. When `allow_remix=1`, require a valid HTTPS GitHub/Gitee/GitLab `owner/repo` URL. Resolve author from the authenticated account when established; identify the project license separately. Inspect cover/gallery candidates and keep their order explicit. No cover is allowed for a private draft; note the publishing requirement.
 
 **Activity participation.** Whether to join, and which activity, is the user's decision: present the candidates from discovery with a recommendation and ask. Follow [app-fields.md § Activity selection](../references/app-fields.md#activity-selection-during-app-authoring). Record the user's selection in `info.activity_id` and the rationale in the review.
 
 **Deployment.** Read all of [tool-blocks.md](../references/tool-blocks.md), then map the complete first-time user journey to its supported blocks. For each action, record prerequisites, the chosen tool, verified config/artifact source, and the observable result. Inspect real artifact existence, target/architecture, build configuration, and required runtime inputs. A firmware file does not establish a model-deploy step; source code alone does not establish a flashable image. Place each tool directly after its instructions in a flat `deployment.blocks` array.
 
-**Firmware / Muse / address (required before uploading or writing `flash-firmware`).** The CLI does **not** generate firmware. It tells you, for each Hub-supported device’s **default `flash_address`**, **what shape of binary to upload**. Run:
+**Firmware / Muse / address (required before uploading or writing `flash-firmware`).** The CLI does **not** generate firmware. It tells you, for each Hub-supported device’s **default `flash_address`**, **what shape of binary to upload**. Commands: [firmware-commands.md](../references/firmware-commands.md). Run:
 
 ```bash
 sensecraft-cli firmware advise --list
 sensecraft-cli firmware advise --device-id <SKU>
 # or: sensecraft-cli firmware advise --name sticky
+```
+
+If the project already has a codecraft ESP release directory (`firmware.bin` + `manifest.json`), prefer importing it instead of hand-building the block:
+
+```bash
+sensecraft-cli firmware import-release --path <release-dir> --device-id <Hub-SKU>
+# optional: --upload --checksum
 ```
 
 Follow `rule` + `upload_guide` (`upload_what` / `do_not_upload` / recommended name / Muse flags). Same data is on `app blocks` → `flash-firmware.device_defaults` (offline) and [tool-blocks.md](../references/tool-blocks.md). **Pick the file that matches the default address — do not invent an address to match a random `.bin`.**
@@ -121,9 +128,11 @@ Read [content-review.md](references/content-review.md) before drafting copy and 
 
 ```bash
 python3 <this-skill-dir>/assets/validate_manifest.py <manifest> --scene-ids <comma-separated-ids-from-model-constants>
+sensecraft-cli app precheck --manifest <manifest>
+# optional: --bin <firmware.bin>   # optional: --apply-suggestions
 ```
 
-Fix format violations before any upload or app write. This validator does **not** prove factual accuracy, catalog identity, tool compatibility, or deployability. Review its warnings: planned uploads may remain pending until the next stage; missing deployment artifacts/configs remain blockers to a deployable result.
+Fix format violations and precheck findings before any upload or app write. The Python validator checks shape (including `precheck_fields`); `app precheck` scans plaintext secrets. Neither proves factual accuracy, catalog identity, tool compatibility, or deployability. Review warnings: planned uploads may remain pending until the next stage; missing deployment artifacts/configs remain blockers to a deployable result.
 
 Update the review notes with corrections, evidence, remaining gaps, and readiness. Show the user the final name/excerpt, permission choices, activity name/ID and rationale or reason for no activity, ordered deployment actions and tools, BOM including custom/unverified status, selected assets, manifest path, and whether required deployment inputs are complete. Link the local manifest and review for full inspection. If all decisions are settled and creation is authorized, proceed without demanding another confirmation. An upload of a knowingly incomplete draft needs the user's choice of that outcome.
 
