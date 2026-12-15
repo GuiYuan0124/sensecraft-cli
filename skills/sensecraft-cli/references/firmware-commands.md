@@ -32,7 +32,7 @@ Same guidance appears on `app blocks` → `flash-firmware.device_defaults` and i
 | `--device-id` | yes | Hub SKU for address / policy checks |
 | `--upload` | no | Upload `firmware.bin` as type 4 and fill `firmware_url` |
 | `--checksum` | no | Include local checksum in output |
-| `--file-name` | no | Upload display name |
+| `--name` | no | Optional OSS `file_name` for `--upload` (same flag as `file upload --name`) |
 | `--dry-run` | no | Never upload; print block without `firmware_url` |
 
 CLI verifies `image.size` / `image.sha256`, rejects truncated/replaced BIN, checks `layout.base_address` against the SKU, and prints a block with `flash_mode=bin`, `flash_baud_rate`, `precheck_fields`, and `post_flash_config` from the release manifest. Put `block` into `deployment.blocks` for `app create` / `app update`.

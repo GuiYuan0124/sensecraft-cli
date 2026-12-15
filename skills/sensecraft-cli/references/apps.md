@@ -100,7 +100,7 @@ sensecraft-cli app view --id <app_id> --sketch   # must show new app_name
 sensecraft-cli app update --id <app_id> --activity-id 1 --yes
 ```
 
-`activity_id` is an optional positive integer. List ids with `app activity list`. Omit it to leave existing activity tags unchanged. `tags` is ignored. A bad id fails the whole edit (`11202`); an unknown or inactive activity also fails the whole edit (`25000` `Activity does not exist or has expired`). If this update sets `--activity-id` and the JSON does not set `allow_clone`, CLI writes `allow_clone=1` unless the sketch is already `1`.
+`activity_id` is an optional positive integer. List ids with `app activity list`. Omit it to leave existing activity tags unchanged. `tags` is ignored. A bad id fails the whole edit (`11202`); an unknown or inactive activity also fails the whole edit (`25000` `Activity does not exist or has expired`). If this update sets `--activity-id` and the JSON does not set `allow_clone`, CLI writes `allow_clone=1` unless the sketch is already `1` (platform clone eligibility only; does **not** imply `allow_remix` or require `source_repo_url` — see [app-fields.md](app-fields.md)).
 
 ### Leave an activity (L2)
 

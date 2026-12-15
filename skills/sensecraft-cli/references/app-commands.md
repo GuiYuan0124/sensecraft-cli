@@ -198,7 +198,7 @@ sensecraft-cli app update --id <app_id> --cancel-activity-id 1 --yes
 
 `cancel_activity_id` must be a positive integer. CLI sends it as a JSON number and does not check the ongoing list or change `allow_clone`. Omitting it leaves participation unchanged. The same id cannot be both `activity_id` and `cancel_activity_id`.
 
-When `--activity-id` is set and this JSON does not include `allow_clone`, CLI sets `allow_clone` to `1` unless the sketch is already `1`. That matches the web contest save. An explicit `allow_clone` in the JSON is kept.
+When `--activity-id` is set and this JSON does not include `allow_clone`, CLI sets `allow_clone` to `1` unless the sketch is already `1`. That matches the web contest save. An explicit `allow_clone` in the JSON is kept. This is platform clone eligibility only — it does **not** enable `allow_remix` or require `source_repo_url`.
 
 ### `app publish` / `app unpublish` / `app delete` (L2)
 
