@@ -36,7 +36,6 @@ func NewAppCmd() *cobra.Command {
 	cmd.AddCommand(newAppCloneCmd())
 	cmd.AddCommand(newAppBOMCmd())
 	cmd.AddCommand(newAppPrecheckCmd())
-	cmd.AddCommand(newAppClassifySceneCmd())
 	return cmd
 }
 
@@ -779,12 +778,13 @@ func newAppPrecheckCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "precheck",
-		Short: "Publish precheck: scene + plaintext secrets → precheck_fields (offline)",
+		Short: "Publish precheck: plaintext secrets → precheck_fields (offline)",
 		Long: `Scan a local Hub manifest (and optional firmware .bin) before upload/publish.
 
 Rules only (wifi_password / api_key / secret-shaped values / secret-no-default).
 On hit: fails and suggests precheck_fields declarations (secret=true, no default).
 Never prints secret values. Does not patch binaries — recompile without plaintext.
+Scene catalog is owned by the cloud (app_scenarios_array); CLI does not embed it.
 No LLM inside CLI: pair with an Agent that reads findings and fixes the manifest.
 
 Examples:
@@ -815,89 +815,5 @@ Examples:
 	cmd.Flags().StringArrayVar(&bins, "bin", nil, "Firmware .bin to scan for embedded plaintext secrets (repeatable)")
 	cmd.Flags().BoolVar(&apply, "apply-suggestions", false, "Write suggested precheck_fields into the manifest (no secret values)")
 	_ = cmd.MarkFlagRequired("manifest")
-	return cmd
-}
-
-// newAppClassifySceneCmd 本地场景分类：简介进、场景 id 1–7 出（旧 id 规则 + 关键词规则，不调 LLM）。
-func newAppClassifySceneCmd() *cobra.Command {
-	var (
-		name   string
-		excerpt string
-		intro  string
-		oldScene string
-		fromJSON string
-	)
-	cmd := &cobra.Command{
-		Use:   "classify-scene",
-		Short: "Classify Hub scene id 1–7 (rules only, offline)",
-		Long: `Classify an application into Hub scenes 1–7 (rules only, no LLM).
-
---old-scene is a one-shot helper for migrating existing apps when Hub v1.2
-renamed categories based on live inventory — not a long-lived old→new protocol.
-Fixed id remaps apply first; ids that cannot be remapped by id alone fall back
-to keyword rules on --name/--excerpt/--introduction.
-
-Examples:
-  sensecraft-cli app classify-scene --name "Home light" --excerpt "control lamps over Wi-Fi"
-  sensecraft-cli app classify-scene --from-json app.json
-  sensecraft-cli app classify-scene --old-scene 6 --name "Lesson kit"`,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(fromJSON) != "" {
-				raw, err := os.ReadFile(fromJSON)
-				if err != nil {
-					return err
-				}
-				var root map[string]any
-				if err := json.Unmarshal(raw, &root); err != nil {
-					return err
-				}
-				info, _ := root["info"].(map[string]any)
-				if info == nil {
-					info = root
-				}
-				if name == "" {
-					name = fmt.Sprint(info["app_name"])
-				}
-				if excerpt == "" {
-					excerpt = fmt.Sprint(info["excerpt"])
-				}
-				if oldScene == "" {
-					if v, ok := info["scene"]; ok {
-						oldScene = fmt.Sprint(v)
-					}
-				}
-			}
-			out := map[string]any{}
-			if strings.TrimSpace(oldScene) != "" {
-				kind, mapped, reason := service.ResolveOldSceneRule(oldScene)
-				out["old_scene"] = oldScene
-				out["rule_kind"] = string(kind)
-				out["rule_reason"] = reason
-				if kind == service.OldSceneRule || kind == service.OldSceneOther {
-					if mapped != nil {
-						out["scene_id"] = *mapped
-						out["source"] = "rule"
-					}
-					enc := json.NewEncoder(cmd.OutOrStdout())
-					enc.SetIndent("", "  ")
-					return enc.Encode(out)
-				}
-			}
-			id, src, err := service.ClassifyHubScene(name, excerpt, intro)
-			if err != nil {
-				return err
-			}
-			out["scene_id"] = id
-			out["source"] = src
-			enc := json.NewEncoder(cmd.OutOrStdout())
-			enc.SetIndent("", "  ")
-			return enc.Encode(out)
-		},
-	}
-	cmd.Flags().StringVar(&name, "name", "", "App name")
-	cmd.Flags().StringVar(&excerpt, "excerpt", "", "Short excerpt")
-	cmd.Flags().StringVar(&intro, "introduction", "", "Longer introduction / body text")
-	cmd.Flags().StringVar(&oldScene, "old-scene", "", "Optional legacy scene id (one-shot Hub v1.2 migration helper)")
-	cmd.Flags().StringVar(&fromJSON, "from-json", "", "Read app_name/excerpt/scene from a JSON file")
 	return cmd
 }

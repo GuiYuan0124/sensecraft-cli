@@ -84,47 +84,36 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 	}
 
 	info, _ := root["info"].(map[string]any)
-	appName := stringFromMap(info, "app_name")
-	excerpt := stringFromMap(info, "excerpt")
-	introduction := extractIntroduction(root)
 	sceneRaw := stringFromMap(info, "scene")
 
 	existingKeys, existingFields := collectExistingPrecheck(root)
 	result.ExistingPrecheckKeys = existingKeys
 
-	// 1) 场景：合法 1–7；缺省或非法时用关键词规则建议（不调 LLM；外层 Agent 可自行再判）
+	// 1) 场景：只做 id 范围校验。枚举文案/目录以后端 app_scenarios_array 为准，CLI 不内嵌副本。
 	sceneID := 0
 	if sceneRaw != "" {
 		if n, ok := parsePositiveInt(sceneRaw); ok {
 			sceneID = n
 		}
 	}
-	if sceneID > 0 && IsValidNewSceneID(sceneID) {
+	if sceneID > 0 && isHubSceneID(sceneID) {
 		result.SceneID = sceneID
 		result.SceneSource = "manifest"
+	} else if sceneRaw != "" {
+		result.Findings = append(result.Findings, PrecheckFinding{
+			Severity: "error",
+			Code:     "scene_invalid",
+			Message:  fmt.Sprintf("scene 须为云端枚举合法 id（当前 Hub 为 1–7），当前=%q；枚举请走后端 app_scenarios_array", sceneRaw),
+			Location: "info.scene",
+		})
+		result.OK = false
 	} else {
-		if sceneRaw != "" {
-			result.Findings = append(result.Findings, PrecheckFinding{
-				Severity: "error",
-				Code:     "scene_invalid",
-				Message:  fmt.Sprintf("scene 须为 1–7，当前=%q", sceneRaw),
-				Location: "info.scene",
-			})
-			result.OK = false
-		}
-		id, src, err := ClassifyHubScene(appName, excerpt, introduction)
-		if err != nil {
-			log.Printf("%s 场景分类失败: %v", publishPrecheckLogPrefix, err)
-		} else {
-			result.SceneID = id
-			result.SceneSource = src
-			result.Findings = append(result.Findings, PrecheckFinding{
-				Severity: "warning",
-				Code:     "scene_suggested",
-				Message:  fmt.Sprintf("建议 scene=%d（来源 %s）", id, src),
-				Location: "info.scene",
-			})
-		}
+		result.Findings = append(result.Findings, PrecheckFinding{
+			Severity: "warning",
+			Code:     "scene_missing",
+			Message:  "info.scene 未填写；请按云端 app_scenarios_array 选择合法 scene id",
+			Location: "info.scene",
+		})
 	}
 
 	// 2) 规则扫明文密钥（manifest 文本，不回显命中值）
@@ -173,21 +162,6 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 
 	log.Printf("%s 完成 ok=%v findings=%d suggested=%d", publishPrecheckLogPrefix, result.OK, len(result.Findings), len(result.SuggestedPrecheck))
 	return result, nil
-}
-
-func extractIntroduction(root map[string]any) string {
-	// 优先从 editor/blocks 拼一段纯文本，避免把整份 JSON 塞进 prompt
-	for _, key := range []string{"editor", "content"} {
-		if v, ok := root[key]; ok {
-			b, _ := json.Marshal(v)
-			s := string(b)
-			if len(s) > 2000 {
-				s = s[:2000]
-			}
-			return s
-		}
-	}
-	return ""
 }
 
 func collectExistingPrecheck(root map[string]any) ([]string, []map[string]any) {
@@ -415,6 +389,11 @@ func humanizeKey(key string) string {
 		parts[i] = string(r)
 	}
 	return strings.Join(parts, " ")
+}
+
+// isHubSceneID 仅校验当前 Hub 场景 id 数值范围；名称/描述枚举以后端为准，不在 CLI 维护副本。
+func isHubSceneID(id int) bool {
+	return id >= 1 && id <= 7
 }
 
 func parsePositiveInt(s string) (int, bool) {

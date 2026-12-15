@@ -151,19 +151,6 @@ func TestScanBinSecrets(t *testing.T) {
 	}
 }
 
-func TestClassifyHubSceneRulesOnly(t *testing.T) {
-	id, src, err := ClassifyHubScene("Sensor Dashboard", "monitor alerts", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if src != "rules" {
-		t.Fatalf("source=%s", src)
-	}
-	if id != 1 {
-		t.Fatalf("expected productivity=1 got %d", id)
-	}
-}
-
 func findingsText(res *PublishPrecheckResult) string {
 	var b strings.Builder
 	for _, f := range res.Findings {
