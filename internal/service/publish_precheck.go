@@ -31,14 +31,12 @@ type SuggestedPrecheckField struct {
 	Tooltip  string `json:"tooltip,omitempty"`
 }
 
-// PublishPrecheckResult 发布前自检结果。
+// PublishPrecheckResult 发布前密钥规则自检结果。不含场景枚举判断。
 type PublishPrecheckResult struct {
-	OK                  bool                     `json:"ok"`
-	SceneID             int                      `json:"scene_id,omitempty"`
-	SceneSource         string                   `json:"scene_source,omitempty"`
-	Findings            []PrecheckFinding        `json:"findings"`
-	SuggestedPrecheck   []SuggestedPrecheckField `json:"suggested_precheck_fields"`
-	ExistingPrecheckKeys []string                `json:"existing_precheck_keys,omitempty"`
+	OK                   bool                     `json:"ok"`
+	Findings             []PrecheckFinding        `json:"findings"`
+	SuggestedPrecheck    []SuggestedPrecheckField `json:"suggested_precheck_fields"`
+	ExistingPrecheckKeys []string                 `json:"existing_precheck_keys,omitempty"`
 }
 
 // 常见密钥字段名（规则扫描）；命中后要求进 precheck_fields 且不得明文落盘。
@@ -61,7 +59,16 @@ type PublishPrecheckOptions struct {
 	ApplySuggestions bool
 }
 
-// RunPublishPrecheck 对 manifest（及可选 bin）做发布前自检。
+// RunPublishPrecheck 对本地 manifest（及可选固件 bin）做发布前密钥规则自检。
+//
+// 只扫明文密钥形态、密钥字段名，以及 precheck_fields 里 secret 不得带 default，
+// 并可给出不含真实值的 precheck_fields 建议。场景 id 是否合法不在这里判断：
+// 枚举唯一源是云端 app_scenarios_array，写入路径走 validateAppSceneID。
+// 本地写死「当前 Hub 为 1–7」会在后端增删场景后，让未升级的 CLI 误判合法 id。
+//
+// 参数 opts.ManifestPath 必填；BinPaths 可选。ApplySuggestions 为 true 时把建议声明写回 manifest，不写密钥值。
+// 读文件或 JSON 非法时返回 error；规则命中时 error 为空且 Result.OK 为 false。
+// 日志和 Findings 只描述位置与字段名，不回显密钥原文。
 func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, error) {
 	path := strings.TrimSpace(opts.ManifestPath)
 	if path == "" {
@@ -83,46 +90,16 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 		SuggestedPrecheck: nil,
 	}
 
-	info, _ := root["info"].(map[string]any)
-	sceneRaw := stringFromMap(info, "scene")
-
 	existingKeys, existingFields := collectExistingPrecheck(root)
 	result.ExistingPrecheckKeys = existingKeys
 
-	// 1) 场景：只做 id 范围校验。枚举文案/目录以后端 app_scenarios_array 为准，CLI 不内嵌副本。
-	sceneID := 0
-	if sceneRaw != "" {
-		if n, ok := parsePositiveInt(sceneRaw); ok {
-			sceneID = n
-		}
-	}
-	if sceneID > 0 && isHubSceneID(sceneID) {
-		result.SceneID = sceneID
-		result.SceneSource = "manifest"
-	} else if sceneRaw != "" {
-		result.Findings = append(result.Findings, PrecheckFinding{
-			Severity: "error",
-			Code:     "scene_invalid",
-			Message:  fmt.Sprintf("scene 须为云端枚举合法 id（当前 Hub 为 1–7），当前=%q；枚举请走后端 app_scenarios_array", sceneRaw),
-			Location: "info.scene",
-		})
-		result.OK = false
-	} else {
-		result.Findings = append(result.Findings, PrecheckFinding{
-			Severity: "warning",
-			Code:     "scene_missing",
-			Message:  "info.scene 未填写；请按云端 app_scenarios_array 选择合法 scene id",
-			Location: "info.scene",
-		})
-	}
-
-	// 2) 规则扫明文密钥（manifest 文本，不回显命中值）
+	// 规则扫明文密钥（manifest 文本，不回显命中值）。场景枚举不在本命令内嵌。
 	scanTextSecrets(string(raw), "manifest", result)
 
-	// 3) 规则扫常见字段名：配置里出现密钥语义但未声明 precheck_fields
+	// 规则扫常见字段名：配置里出现密钥语义但未声明 precheck_fields
 	suggestFromFieldNames(root, existingKeys, result)
 
-	// 4) 已有 precheck_fields：secret 不得带 default
+	// 已有 precheck_fields：secret 不得带 default
 	for _, f := range existingFields {
 		key := strings.TrimSpace(stringFromMap(f, "key"))
 		secret, _ := f["secret"].(bool)
@@ -139,7 +116,7 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 		}
 	}
 
-	// 5) 扫描 bin：只报告「发现疑似明文」，不改二进制、不打印值
+	// 扫描 bin：只报告「发现疑似明文」，不改二进制、不打印值
 	for _, bin := range opts.BinPaths {
 		bin = strings.TrimSpace(bin)
 		if bin == "" {
@@ -389,21 +366,4 @@ func humanizeKey(key string) string {
 		parts[i] = string(r)
 	}
 	return strings.Join(parts, " ")
-}
-
-// isHubSceneID 仅校验当前 Hub 场景 id 数值范围；名称/描述枚举以后端为准，不在 CLI 维护副本。
-func isHubSceneID(id int) bool {
-	return id >= 1 && id <= 7
-}
-
-func parsePositiveInt(s string) (int, bool) {
-	s = strings.TrimSpace(s)
-	n := 0
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-		n = n*10 + int(r-'0')
-	}
-	return n, len(s) > 0
 }

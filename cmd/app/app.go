@@ -767,9 +767,9 @@ Custom row: omit id; name, quantity, note, buy_url`,
 	return cmd
 }
 
-// newAppPrecheckCmd 发布/上传前自检：场景合理性、明文密钥、Wi-Fi→precheck_fields 建议。
-// 离线命令，不需要 Access Key；默认不改文件，--apply-suggestions 才写入声明（无真实值）。
-// 仅规则扫描，不调 LLM——CLI 配套外层 Agent，由 Agent 读 findings 自行改配置。
+// newAppPrecheckCmd 发布/上传前离线自检：扫明文密钥、secret 禁 default，并建议 precheck_fields。
+// 不校验场景枚举、不调 LLM。场景 id 是否在 app_scenarios_array 里，由 app create/update 走云端常量。
+// 不需要 Access Key；默认不改文件，--apply-suggestions 只写入字段声明（无真实值）。
 func newAppPrecheckCmd() *cobra.Command {
 	var (
 		manifest string
@@ -784,8 +784,8 @@ func newAppPrecheckCmd() *cobra.Command {
 Rules only (wifi_password / api_key / secret-shaped values / secret-no-default).
 On hit: fails and suggests precheck_fields declarations (secret=true, no default).
 Never prints secret values. Does not patch binaries — recompile without plaintext.
-Scene catalog is owned by the cloud (app_scenarios_array); CLI does not embed it.
-No LLM inside CLI: pair with an Agent that reads findings and fixes the manifest.
+Does not validate scene ids. The catalog lives in cloud app_scenarios_array
+(sensecraft-cli model constants); app create/update checks it. No LLM inside CLI.
 
 Examples:
   sensecraft-cli app precheck --manifest codecraft-app.json

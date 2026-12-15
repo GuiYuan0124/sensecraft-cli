@@ -151,6 +151,38 @@ func TestScanBinSecrets(t *testing.T) {
 	}
 }
 
+// TestRunPublishPrecheckDoesNotEnforceLocalSceneCatalog 锁住口径：
+// precheck 不得用本地 1–7 目录判 scene。空 scene、超出旧范围的 id 都不应因此失败。
+// 合法 scene 由写入路径对照云端 app_scenarios_array，不在这条离线命令里复制一份。
+func TestRunPublishPrecheckDoesNotEnforceLocalSceneCatalog(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.json")
+	for _, scene := range []string{"99", "8", ""} {
+		manifest := map[string]any{
+			"info":       map[string]any{"app_name": "x", "excerpt": "y", "scene": scene},
+			"deployment": map[string]any{"blocks": []any{}},
+		}
+		raw, err := json.Marshal(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.OK {
+			t.Fatalf("scene %q must not fail secret-only precheck: %s", scene, findingsText(res))
+		}
+		text := findingsText(res)
+		if strings.Contains(text, "scene_invalid") || strings.Contains(text, "scene_missing") || strings.Contains(text, "1–7") {
+			t.Fatalf("scene %q must not emit a local catalog finding: %s", scene, text)
+		}
+	}
+}
+
 func findingsText(res *PublishPrecheckResult) string {
 	var b strings.Builder
 	for _, f := range res.Findings {
