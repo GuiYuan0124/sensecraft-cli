@@ -78,6 +78,7 @@ func ResolveOldSceneRule(oldScene any) (kind MappedRuleKind, newScene *int, reas
 }
 
 // BuildSceneClassifyPrompt 构造「只返回 1–7」的归类提示词（与 Hub remap 对齐）。
+// CLI 自身不调 LLM；外层 Agent 若要用模型归类可复用此模板。
 func BuildSceneClassifyPrompt(appName, excerpt, introduction string) string {
 	var b strings.Builder
 	b.WriteString("You classify a SenseCraft Hub application into exactly one scene id.\n")

@@ -2,10 +2,10 @@
 //
 // 用法：
 //
-//	SENSECRAFT_LLM_MOCK=1 go run ./script/classify_scene.go --name "Home light" --excerpt "wifi lamp"
+//	go run ./script/classify_scene.go --name "Home light" --excerpt "wifi lamp"
 //	go run ./script/classify_scene.go --old-scene 6 --name "Lesson"
 //
-// 有 API key 时走真模型：SENSECRAFT_LLM_API_KEY / OPENAI_API_KEY。
+// 仅规则/关键词归类，不调 LLM。
 package main
 
 import (

@@ -59,8 +59,6 @@ type PublishPrecheckOptions struct {
 	BinPaths     []string
 	// ApplySuggestions 为 true 时，在用户已确认的前提下把建议字段写入 manifest（不写真实值）。
 	ApplySuggestions bool
-	// SkipAI 跳过 AI 补漏（仅规则）。
-	SkipAI bool
 }
 
 // RunPublishPrecheck 对 manifest（及可选 bin）做发布前自检。
@@ -94,7 +92,7 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 	existingKeys, existingFields := collectExistingPrecheck(root)
 	result.ExistingPrecheckKeys = existingKeys
 
-	// 1) 场景：合法 1–7；缺省或可疑时规则/AI 建议
+	// 1) 场景：合法 1–7；缺省或非法时用关键词规则建议（不调 LLM；外层 Agent 可自行再判）
 	sceneID := 0
 	if sceneRaw != "" {
 		if n, ok := parsePositiveInt(sceneRaw); ok {
@@ -114,20 +112,18 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 			})
 			result.OK = false
 		}
-		if !opts.SkipAI {
-			id, src, err := ClassifyHubScene(appName, excerpt, introduction)
-			if err != nil {
-				log.Printf("%s 场景分类失败: %v", publishPrecheckLogPrefix, err)
-			} else {
-				result.SceneID = id
-				result.SceneSource = src
-				result.Findings = append(result.Findings, PrecheckFinding{
-					Severity: "warning",
-					Code:     "scene_suggested",
-					Message:  fmt.Sprintf("建议 scene=%d（来源 %s）", id, src),
-					Location: "info.scene",
-				})
-			}
+		id, src, err := ClassifyHubScene(appName, excerpt, introduction)
+		if err != nil {
+			log.Printf("%s 场景分类失败: %v", publishPrecheckLogPrefix, err)
+		} else {
+			result.SceneID = id
+			result.SceneSource = src
+			result.Findings = append(result.Findings, PrecheckFinding{
+				Severity: "warning",
+				Code:     "scene_suggested",
+				Message:  fmt.Sprintf("建议 scene=%d（来源 %s）", id, src),
+				Location: "info.scene",
+			})
 		}
 	}
 
@@ -154,12 +150,7 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 		}
 	}
 
-	// 5) AI 补漏（场景已在上面；这里扫「是否还有漏网密钥语义」）
-	if !opts.SkipAI {
-		aiSuggestSecrets(appName, excerpt, introduction, string(raw), existingKeys, result)
-	}
-
-	// 6) 扫描 bin：只报告「发现疑似明文」，不改二进制、不打印值
+	// 5) 扫描 bin：只报告「发现疑似明文」，不改二进制、不打印值
 	for _, bin := range opts.BinPaths {
 		bin = strings.TrimSpace(bin)
 		if bin == "" {
@@ -309,74 +300,6 @@ func suggestFromFieldNames(root map[string]any, existing []string, result *Publi
 	}
 }
 
-func aiSuggestSecrets(appName, excerpt, introduction, manifestText string, existing []string, result *PublishPrecheckResult) {
-	cfg := LoadLLMConfig()
-	if cfg.Mock {
-		return
-	}
-	var b strings.Builder
-	b.WriteString("Scan this SenseCraft Hub app for runtime secrets that must be user-provided at flash time (Wi-Fi password, API keys, tokens).\n")
-	b.WriteString("Return a JSON array of objects: [{\"key\":\"snake_case\",\"name\":\"label\",\"secret\":true}].\n")
-	b.WriteString("If none, return []. Do not include real secret values. Keys already declared: ")
-	b.WriteString(strings.Join(existing, ","))
-	b.WriteString("\nApp name: " + appName + "\nExcerpt: " + excerpt + "\n")
-	snippet := manifestText
-	if len(snippet) > 4000 {
-		snippet = snippet[:4000]
-	}
-	b.WriteString("Manifest excerpt: " + snippet)
-	text, err := ChatCompletion(cfg, "Return only JSON array.", b.String())
-	if err != nil || text == "" {
-		return
-	}
-	text = strings.TrimSpace(text)
-	// 剥离 markdown 代码围栏
-	if i := strings.Index(text, "["); i >= 0 {
-		if j := strings.LastIndex(text, "]"); j > i {
-			text = text[i : j+1]
-		}
-	}
-	var items []map[string]any
-	if err := json.Unmarshal([]byte(text), &items); err != nil {
-		log.Printf("%s AI 密钥建议解析失败（忽略）", publishPrecheckLogPrefix)
-		return
-	}
-	existingSet := map[string]struct{}{}
-	for _, k := range existing {
-		existingSet[strings.ToLower(k)] = struct{}{}
-	}
-	for _, it := range items {
-		key := strings.TrimSpace(stringFromMap(it, "key"))
-		if key == "" || !isSafePrecheckKey(key) {
-			continue
-		}
-		if _, ok := existingSet[strings.ToLower(key)]; ok {
-			continue
-		}
-		if suggestedHasKey(result.SuggestedPrecheck, key) {
-			continue
-		}
-		name := strings.TrimSpace(stringFromMap(it, "name"))
-		if name == "" {
-			name = humanizeKey(key)
-		}
-		secret := true
-		if v, ok := it["secret"].(bool); ok {
-			secret = v
-		}
-		result.SuggestedPrecheck = append(result.SuggestedPrecheck, SuggestedPrecheckField{
-			Key: key, Name: name, Type: "string", Required: true, Secret: secret,
-			Tooltip: "AI 建议：烧录时填写，勿写入明文",
-		})
-		result.Findings = append(result.Findings, PrecheckFinding{
-			Severity: "warning",
-			Code:     "ai_secret_suggested",
-			Message:  fmt.Sprintf("AI 建议将 %q 声明为 precheck_fields（secret=%v）", key, secret),
-		})
-		existingSet[strings.ToLower(key)] = struct{}{}
-	}
-}
-
 func scanBinSecrets(binPath string, result *PublishPrecheckResult) {
 	data, err := os.ReadFile(binPath)
 	if err != nil {
@@ -492,25 +415,6 @@ func humanizeKey(key string) string {
 		parts[i] = string(r)
 	}
 	return strings.Join(parts, " ")
-}
-
-func isSafePrecheckKey(key string) bool {
-	if key == "" || len(key) > 64 {
-		return false
-	}
-	for i, r := range key {
-		if i == 0 {
-			if !unicode.IsLetter(r) {
-				return false
-			}
-			continue
-		}
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' {
-			continue
-		}
-		return false
-	}
-	return true
 }
 
 func parsePositiveInt(s string) (int, bool) {

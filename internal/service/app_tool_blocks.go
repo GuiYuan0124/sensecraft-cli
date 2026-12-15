@@ -623,7 +623,7 @@ func validateFlashPrecheckFields(label string, cfg map[string]any) error {
 			}
 			secret = b
 		}
-		// 煜煜口径：密钥类参数标 secret，禁止 default（真实值只在烧录时填写）
+		// 密钥类参数标 secret 时禁止 default（真实值只在烧录时填写）
 		if secret {
 			if _, hasDefault := field["default"]; hasDefault {
 				log.Printf("%s secret 字段禁止 default key=%s", flashConfigLogPrefix, key)

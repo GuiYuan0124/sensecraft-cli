@@ -9,7 +9,6 @@ import (
 )
 
 func TestRunPublishPrecheckDetectsPlaintextAndSuggestsWiFi(t *testing.T) {
-	t.Setenv("SENSECRAFT_LLM_MOCK", "1")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "codecraft-app.json")
 	manifest := map[string]any{
@@ -57,7 +56,6 @@ func TestRunPublishPrecheckDetectsPlaintextAndSuggestsWiFi(t *testing.T) {
 }
 
 func TestRunPublishPrecheckRejectsSecretDefault(t *testing.T) {
-	t.Setenv("SENSECRAFT_LLM_MOCK", "1")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.json")
 	manifest := map[string]any{
@@ -82,7 +80,7 @@ func TestRunPublishPrecheckRejectsSecretDefault(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path, SkipAI: true})
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +93,6 @@ func TestRunPublishPrecheckRejectsSecretDefault(t *testing.T) {
 }
 
 func TestRunPublishPrecheckApplySuggestions(t *testing.T) {
-	t.Setenv("SENSECRAFT_LLM_MOCK", "1")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.json")
 	manifest := map[string]any{
@@ -111,7 +108,7 @@ func TestRunPublishPrecheckApplySuggestions(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := RunPublishPrecheck(PublishPrecheckOptions{
-		ManifestPath: path, ApplySuggestions: true, SkipAI: true,
+		ManifestPath: path, ApplySuggestions: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +129,6 @@ func TestRunPublishPrecheckApplySuggestions(t *testing.T) {
 }
 
 func TestScanBinSecrets(t *testing.T) {
-	t.Setenv("SENSECRAFT_LLM_MOCK", "1")
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "fw.bin")
 	// 嵌入可识别的明文形态
@@ -143,7 +139,7 @@ func TestScanBinSecrets(t *testing.T) {
 	}
 	mani := filepath.Join(dir, "app.json")
 	_ = os.WriteFile(mani, []byte(`{"info":{"app_name":"a","excerpt":"b","scene":"7"},"deployment":{"blocks":[]}}`), 0o644)
-	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: mani, BinPaths: []string{bin}, SkipAI: true})
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: mani, BinPaths: []string{bin}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,14 +151,12 @@ func TestScanBinSecrets(t *testing.T) {
 	}
 }
 
-func TestClassifyHubSceneMock(t *testing.T) {
-	t.Setenv("SENSECRAFT_LLM_MOCK", "1")
-	t.Setenv("SENSECRAFT_LLM_API_KEY", "")
+func TestClassifyHubSceneRulesOnly(t *testing.T) {
 	id, src, err := ClassifyHubScene("Sensor Dashboard", "monitor alerts", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if src != "mock" {
+	if src != "rules" {
 		t.Fatalf("source=%s", src)
 	}
 	if id != 1 {

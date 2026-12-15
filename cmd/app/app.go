@@ -770,24 +770,22 @@ Custom row: omit id; name, quantity, note, buy_url`,
 
 // newAppPrecheckCmd 发布/上传前自检：场景合理性、明文密钥、Wi-Fi→precheck_fields 建议。
 // 离线命令，不需要 Access Key；默认不改文件，--apply-suggestions 才写入声明（无真实值）。
+// 仅规则扫描，不调 LLM——CLI 配套外层 Agent，由 Agent 读 findings 自行改配置。
 func newAppPrecheckCmd() *cobra.Command {
 	var (
 		manifest string
 		bins     []string
 		apply    bool
-		skipAI   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "precheck",
 		Short: "Publish precheck: scene + plaintext secrets → precheck_fields (offline)",
 		Long: `Scan a local Hub manifest (and optional firmware .bin) before upload/publish.
 
-Rules first (wifi_password / api_key / secret-shaped values), then optional AI for edge cases.
+Rules only (wifi_password / api_key / secret-shaped values / secret-no-default).
 On hit: fails and suggests precheck_fields declarations (secret=true, no default).
 Never prints secret values. Does not patch binaries — recompile without plaintext.
-
-LLM: SENSECRAFT_LLM_API_KEY (or OPENAI_API_KEY), SENSECRAFT_LLM_BASE_URL, SENSECRAFT_LLM_MODEL.
-Missing key → mock. Set SENSECRAFT_LLM_MOCK=1 to force mock.
+No LLM inside CLI: pair with an Agent that reads findings and fixes the manifest.
 
 Examples:
   sensecraft-cli app precheck --manifest codecraft-app.json
@@ -798,7 +796,6 @@ Examples:
 				ManifestPath:     manifest,
 				BinPaths:         bins,
 				ApplySuggestions: apply,
-				SkipAI:           skipAI,
 			})
 			if err != nil {
 				return err
@@ -817,12 +814,11 @@ Examples:
 	cmd.Flags().StringVar(&manifest, "manifest", "", "Path to codecraft-app.json (required)")
 	cmd.Flags().StringArrayVar(&bins, "bin", nil, "Firmware .bin to scan for embedded plaintext secrets (repeatable)")
 	cmd.Flags().BoolVar(&apply, "apply-suggestions", false, "Write suggested precheck_fields into the manifest (no secret values)")
-	cmd.Flags().BoolVar(&skipAI, "skip-ai", false, "Rules only; do not call LLM / mock classify")
 	_ = cmd.MarkFlagRequired("manifest")
 	return cmd
 }
 
-// newAppClassifySceneCmd 本地场景分类：简介进、场景 id 1–7 出（规则优先，其余 AI/mock）。
+// newAppClassifySceneCmd 本地场景分类：简介进、场景 id 1–7 出（旧 id 规则 + 关键词规则，不调 LLM）。
 func newAppClassifySceneCmd() *cobra.Command {
 	var (
 		name   string
@@ -833,13 +829,11 @@ func newAppClassifySceneCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "classify-scene",
-		Short: "Classify Hub scene id 1–7 (rules + AI/mock, offline)",
+		Short: "Classify Hub scene id 1–7 (rules only, offline)",
 		Long: `Classify an application into Hub scenes 1–7.
 
 If --old-scene is set, apply the same remap rules as Hub hubSceneRemap first;
-only AI-needed old ids call the model/mock.
-
-LLM env: SENSECRAFT_LLM_API_KEY / OPENAI_API_KEY, SENSECRAFT_LLM_BASE_URL, SENSECRAFT_LLM_MODEL, SENSECRAFT_LLM_MOCK.
+otherwise keyword rules suggest a scene. No LLM inside CLI.
 
 Examples:
   sensecraft-cli app classify-scene --name "Home light" --excerpt "control lamps over Wi-Fi"
