@@ -33,17 +33,18 @@ func IsValidNewSceneID(id int) bool {
 	return id >= 1 && id <= 7
 }
 
-// MappedRuleKind 与存量 remap 脚本一致：规则映射 / 需 AI / 直接 other。
+// MappedRuleKind 存量应用一次性迁移辅助：固定映射 / 需按简介再分 / 直接 other。
+// 表来自 Hub v1.2 上线时按现网已有应用定的归类，不是面向未来的长期新旧映射协议。
 type MappedRuleKind string
 
 const (
-	OldSceneRule  MappedRuleKind = "rule"
-	OldSceneAI    MappedRuleKind = "ai"
-	OldSceneOther MappedRuleKind = "other"
+	OldSceneRule      MappedRuleKind = "rule"
+	OldSceneClassify  MappedRuleKind = "classify"
+	OldSceneOther     MappedRuleKind = "other"
 )
 
-// ResolveOldSceneRule 对齐 hub_v12_remap：固定映射或需 AI。
-// 旧 1/999 需 AI；空/未知落到 other=7。
+// ResolveOldSceneRule 存量旧 scene → 新 1–7 的一次性迁移辅助（对齐当时现网归类结果）。
+// 旧 1/999 无法单靠 id 映射，需结合名称/简介走关键词规则；空/未知落到 other=7。
 func ResolveOldSceneRule(oldScene any) (kind MappedRuleKind, newScene *int, reason string) {
 	if oldScene == nil {
 		seven := 7
@@ -59,8 +60,9 @@ func ResolveOldSceneRule(oldScene any) (kind MappedRuleKind, newScene *int, reas
 		seven := 7
 		return OldSceneOther, &seven, fmt.Sprintf("未知非数字 scene=%v→other", oldScene)
 	}
+	// 数值：固定落到新枚举；"classify"：需看简介再分
 	rules := map[int]any{
-		1: "ai", 2: 2, 3: 7, 4: 7, 5: 2, 6: 5, 7: 2, 8: 2, 999: "ai",
+		1: "classify", 2: 2, 3: 7, 4: 7, 5: 2, 6: 5, 7: 2, 8: 2, 999: "classify",
 	}
 	rule, ok := rules[n]
 	if !ok {
@@ -70,49 +72,15 @@ func ResolveOldSceneRule(oldScene any) (kind MappedRuleKind, newScene *int, reas
 		seven := 7
 		return OldSceneOther, &seven, fmt.Sprintf("未知旧 id=%d→other", n)
 	}
-	if rule == "ai" {
-		return OldSceneAI, nil, fmt.Sprintf("旧 id=%d 需 AI 扫简介", n)
+	if rule == "classify" {
+		return OldSceneClassify, nil, fmt.Sprintf("旧 id=%d 需按名称/简介再分", n)
 	}
 	mapped := rule.(int)
 	return OldSceneRule, &mapped, fmt.Sprintf("旧 id=%d→%d", n, mapped)
 }
 
-// BuildSceneClassifyPrompt 构造「只返回 1–7」的归类提示词（与 Hub remap 对齐）。
-// CLI 自身不调 LLM；外层 Agent 若要用模型归类可复用此模板。
-func BuildSceneClassifyPrompt(appName, excerpt, introduction string) string {
-	var b strings.Builder
-	b.WriteString("You classify a SenseCraft Hub application into exactly one scene id.\n")
-	b.WriteString("Return ONLY the integer scene id (1-7), no other text.\n")
-	b.WriteString("Scene catalog:\n")
-	for _, s := range NewHubScenes() {
-		b.WriteString(fmt.Sprintf("%d %s/%s (%s): %s\n", s.ID, s.NameZH, s.Name, s.Key, s.Description))
-	}
-	b.WriteString("\n")
-	b.WriteString("App name: " + appName + "\n")
-	b.WriteString("Excerpt: " + excerpt + "\n")
-	b.WriteString("Introduction: " + introduction + "\n")
-	return b.String()
-}
-
-// ParseSceneIDFromAI 从模型输出解析 1–7；失败返回 0。
-func ParseSceneIDFromAI(text string) int {
-	text = strings.TrimSpace(text)
-	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
-		return r < '0' || r > '9'
-	}) {
-		if part == "" {
-			continue
-		}
-		n, err := strconv.Atoi(part)
-		if err == nil && IsValidNewSceneID(n) {
-			return n
-		}
-	}
-	return 0
-}
-
-// MockClassifyScene 无真实模型时按关键词粗分，便于本地测通。
-func MockClassifyScene(appName, excerpt, introduction string) int {
+// ClassifySceneByKeywords 按名称/简介关键词粗分到 1–7（无 LLM）。
+func ClassifySceneByKeywords(appName, excerpt, introduction string) int {
 	blob := strings.ToLower(appName + " " + excerpt + " " + introduction)
 	checks := []struct {
 		id   int
@@ -133,4 +101,9 @@ func MockClassifyScene(appName, excerpt, introduction string) int {
 		}
 	}
 	return 7
+}
+
+// MockClassifyScene 保留别名，兼容旧测试/调用。
+func MockClassifyScene(appName, excerpt, introduction string) int {
+	return ClassifySceneByKeywords(appName, excerpt, introduction)
 }

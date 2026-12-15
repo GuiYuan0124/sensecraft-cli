@@ -830,10 +830,12 @@ func newAppClassifySceneCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "classify-scene",
 		Short: "Classify Hub scene id 1–7 (rules only, offline)",
-		Long: `Classify an application into Hub scenes 1–7.
+		Long: `Classify an application into Hub scenes 1–7 (rules only, no LLM).
 
-If --old-scene is set, apply the same remap rules as Hub hubSceneRemap first;
-otherwise keyword rules suggest a scene. No LLM inside CLI.
+--old-scene is a one-shot helper for migrating existing apps when Hub v1.2
+renamed categories based on live inventory — not a long-lived old→new protocol.
+Fixed id remaps apply first; ids that cannot be remapped by id alone fall back
+to keyword rules on --name/--excerpt/--introduction.
 
 Examples:
   sensecraft-cli app classify-scene --name "Home light" --excerpt "control lamps over Wi-Fi"
@@ -895,7 +897,7 @@ Examples:
 	cmd.Flags().StringVar(&name, "name", "", "App name")
 	cmd.Flags().StringVar(&excerpt, "excerpt", "", "Short excerpt")
 	cmd.Flags().StringVar(&intro, "introduction", "", "Longer introduction / body text")
-	cmd.Flags().StringVar(&oldScene, "old-scene", "", "Optional old scene id for Hub remap rules")
+	cmd.Flags().StringVar(&oldScene, "old-scene", "", "Optional legacy scene id (one-shot Hub v1.2 migration helper)")
 	cmd.Flags().StringVar(&fromJSON, "from-json", "", "Read app_name/excerpt/scene from a JSON file")
 	return cmd
 }
