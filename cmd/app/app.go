@@ -35,6 +35,7 @@ func NewAppCmd() *cobra.Command {
 	cmd.AddCommand(newAppDeleteCmd())
 	cmd.AddCommand(newAppCloneCmd())
 	cmd.AddCommand(newAppBOMCmd())
+	cmd.AddCommand(newAppPrecheckCmd())
 	return cmd
 }
 
@@ -763,5 +764,56 @@ Custom row: omit id; name, quantity, note, buy_url`,
 	cmd.Flags().BoolVar(&sandbox, "sandbox", false, "Sandbox mode")
 	_ = cmd.MarkFlagRequired("id")
 	_ = cmd.MarkFlagRequired("from-json")
+	return cmd
+}
+
+// newAppPrecheckCmd 发布/上传前离线自检：扫明文密钥、secret 禁 default，并建议 precheck_fields。
+// 不校验场景枚举、不调 LLM。场景 id 是否在 app_scenarios_array 里，由 app create/update 走云端常量。
+// 不需要 Access Key；默认不改文件，--apply-suggestions 只写入字段声明（无真实值）。
+func newAppPrecheckCmd() *cobra.Command {
+	var (
+		manifest string
+		bins     []string
+		apply    bool
+	)
+	cmd := &cobra.Command{
+		Use:   "precheck",
+		Short: "Publish precheck: plaintext secrets → precheck_fields (offline)",
+		Long: `Scan a local Hub manifest (and optional firmware .bin) before upload/publish.
+
+Rules only (wifi_password / api_key / secret-shaped values / secret-no-default).
+On hit: fails and suggests precheck_fields declarations (secret=true, no default).
+Never prints secret values. Does not patch binaries — recompile without plaintext.
+Does not validate scene ids. The catalog lives in cloud app_scenarios_array
+(sensecraft-cli model constants); app create/update checks it. No LLM inside CLI.
+
+Examples:
+  sensecraft-cli app precheck --manifest codecraft-app.json
+  sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
+  sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := service.RunPublishPrecheck(service.PublishPrecheckOptions{
+				ManifestPath:     manifest,
+				BinPaths:         bins,
+				ApplySuggestions: apply,
+			})
+			if err != nil {
+				return err
+			}
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(res); err != nil {
+				return err
+			}
+			if !res.OK {
+				return fmt.Errorf("publish precheck failed (%d finding(s)); remove plaintext secrets and declare precheck_fields", len(res.Findings))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&manifest, "manifest", "", "Path to codecraft-app.json (required)")
+	cmd.Flags().StringArrayVar(&bins, "bin", nil, "Firmware .bin to scan for embedded plaintext secrets (repeatable)")
+	cmd.Flags().BoolVar(&apply, "apply-suggestions", false, "Write suggested precheck_fields into the manifest (no secret values)")
+	_ = cmd.MarkFlagRequired("manifest")
 	return cmd
 }

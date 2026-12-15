@@ -59,7 +59,9 @@ Do **not** confuse these with `is_sketch` from the API (`1` means a draft differ
 | `app list` / `app view` / `app fields` / `app blocks` / `app activity list` | **Implemented**. CodeCraft Hub hot list is `--public --sort popular` |
 | `app doc compile` | **Implemented**. Markdown → editor `deployment.blocks`. No auth, no network. `app create --from-md` / `app update --from-md` compile then write. `--from-json` fills video, file-link, and image HTML, and rejects raw Markdown in text-block `content` |
 | `app create` / `update` / `publish` / `unpublish` / `withdraw` / `delete` | **Implemented** (L2 = `--yes`; publish also `--agree-declaration`; **`create` never needs `--yes`**, even with full `--from-json`). `withdraw` is review-only (`be_public=2`); `unpublish` is for an already public app |
+| `app precheck` | **Implemented** (offline; no Access Key). Scan plaintext secrets → `precheck_fields`; does not validate scene catalog |
 | `app clone` | **Implemented** (L2 = `--yes`) |
+| Firmware helpers | `firmware advise` / `firmware import-release` — see [firmware-commands.md](firmware-commands.md) |
 | Cover / attachment upload                                              | `file upload --path <img> --type 1 --app-id <id> --yes` (prepends cover, **5 MB**). Unlinked: `file upload --type 1 --for-app` when building a new app payload.                        |
 | `app bom search\|list\|set`                                            | **Implemented** (catalog = local filter on `get_production_options`; set via `update_app`)                                                                                             |
 | `scene` / option ids                                                   | Use `sensecraft-cli model constants` (`app_scenarios_array`)                                                                                                                           |
@@ -98,7 +100,7 @@ sensecraft-cli app view --id <app_id> --sketch   # must show new app_name
 sensecraft-cli app update --id <app_id> --activity-id 1 --yes
 ```
 
-`activity_id` is an optional positive integer. List ids with `app activity list`. Omit it to leave existing activity tags unchanged. `tags` is ignored. A bad id fails the whole edit (`11202`); an unknown or inactive activity also fails the whole edit (`25000` `Activity does not exist or has expired`). If this update sets `--activity-id` and the JSON does not set `allow_clone`, CLI writes `allow_clone=1` unless the sketch is already `1`.
+`activity_id` is an optional positive integer. List ids with `app activity list`. Omit it to leave existing activity tags unchanged. `tags` is ignored. A bad id fails the whole edit (`11202`); an unknown or inactive activity also fails the whole edit (`25000` `Activity does not exist or has expired`). If this update sets `--activity-id` and the JSON does not set `allow_clone`, CLI writes `allow_clone=1` unless the sketch is already `1` (platform clone eligibility only; does **not** imply `allow_remix` or require `source_repo_url` — see [app-fields.md](app-fields.md)).
 
 ### Leave an activity (L2)
 
@@ -119,6 +121,13 @@ sensecraft-cli app delete --id <app_id> --yes       # private only (be_public=0)
 ```
 
 `app publish` matches Console 「发布确认」: show https://sensecraft.seeed.cc/legal/en/declaration and warn that review locks editing until approval or `app withdraw`; only then pass `--agree-declaration --yes`. Missing either flag → non-zero. API body is still only `{app_id, privacy:2}` (agreement is client-side, like Console `warrantyAccepted`). stdout includes `detail_url`: `https://codecraft.seeed.cc/hub/view-application/<id>-<slug>`. Give the user that URL as printed. Do not include `console_url` or `/application/edit`. Do not append `from`, `section`, `state`, or `tab`. Do **not** invent `/application/detail/<id>`.
+
+**Before upload / create / update / publish**, run offline secret self-check when the local manifest (or firmware bin) may contain secrets:
+
+```bash
+sensecraft-cli app precheck --manifest ./codecraft-app.json
+# optional: --bin ./firmware.bin   # optional: --apply-suggestions
+```
 
 **Before asking for publish confirmation**, if the sketch has a `flash-firmware` block, print a one-screen flash summary from `app view --id … --sketch` and wait for the user to accept it:
 
@@ -188,8 +197,10 @@ Never put `be_public=1` / `privacy=1` in JSON; use `app publish`.
 | `app_name`       | text               | yes             | trim, max **60**                                                               |
 | `excerpt`        | text               | yes             | trim, max **300**                                                              |
 | `scene`          | option (string id) | yes             | id from `app_scenarios_array` — list via `sensecraft-cli model constants`      |
-| `allow_clone`    | option 0/1         | yes             | boolean in UI                                                                  |
-| `allow_commerce` | option 0/1         | yes             | boolean in UI                                                                  |
+| `allow_clone`    | option 0/1         | yes             | platform in-product clone                                                      |
+| `allow_commerce` | option 0/1         | yes             | commercial use flag                                                            |
+| `allow_remix`    | option 0/1         | yes             | Hub v1.2 secondary creation; independent of `allow_clone`                      |
+| `source_repo_url`| HTTPS URL          | when remix=1    | GitHub / Gitee / GitLab `owner/repo`; required when `allow_remix=1`            |
 | `images`         | image URL[]        | yes             | JPG/GIF/PNG(/WebP), **≤5 MB**/image, **max 16**, first = cover, prefer **4:3** |
 | `license`        | text               | often with save | string                                                                         |
 | `be_public`      | 0/1/2              | lifecycle       | 0 private, 1 public (ops), 2 pending review                                    |

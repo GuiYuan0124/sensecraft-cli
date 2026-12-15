@@ -149,7 +149,7 @@ func TestCreateAppFromJSONReturnsIdentityInSandbox(t *testing.T) {
 	})
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.json")
-	payload := `{"app_name":"Sandbox Full","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"images":["https://example.invalid/a.jpg"]}`
+	payload := `{"app_name":"Sandbox Full","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"source_repo_url":"https://github.com/seeed/demo","images":["https://example.invalid/a.jpg"]}`
 	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -767,7 +767,12 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 		case enum.AIApiPathAppView:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"}},
+				"data": map[string]any{
+					"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"},
+					// 活动仅隐式 allow_clone=1，不再要求源码仓；allow_remix 默认关。
+					"allow_remix": 0,
+					"source_repo_url": "",
+				},
 			})
 		case enum.AIApiPathAppUpdate:
 			rawBody, _ = io.ReadAll(r.Body)
@@ -885,7 +890,10 @@ func TestUpdateAppActivityFlagOnly(t *testing.T) {
 		case enum.AIApiPathAppView:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"app_id": "11619", "be_public": 0, "excerpt": "keep", "allow_clone": 1},
+				"data": map[string]any{
+					"app_id": "11619", "be_public": 0, "excerpt": "keep", "allow_clone": 1,
+					"source_repo_url": "https://github.com/seeed/demo",
+				},
 			})
 		case enum.AIApiPathActivityList:
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -922,7 +930,10 @@ func TestUpdateAppSurfacesExpiredActivity(t *testing.T) {
 		case enum.AIApiPathAppView:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"app_id": "11619", "be_public": 0},
+				"data": map[string]any{
+					"app_id": "11619", "be_public": 0, "allow_clone": 0,
+					"source_repo_url": "https://github.com/seeed/demo",
+				},
 			})
 		case enum.AIApiPathAppUpdate:
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -954,6 +965,8 @@ func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
 					"allow_clone": 0, "app_name": "Demo", "scene": "5",
 					"allow_commerce": 0, "images": []any{"https://example.invalid/a.png"},
 					"license": "", "author": "me",
+					// 活动隐式开启二次创作时仍需合法源码仓；沿用草稿已有地址。
+					"source_repo_url": "https://github.com/seeed/demo",
 				},
 			})
 		case enum.AIApiPathActivityList:

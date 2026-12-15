@@ -26,12 +26,54 @@ IMAGES_MAX = 16
 NAME_MAX = 60      # UTF-16 code units, Console-aligned
 EXCERPT_MAX = 300  # UTF-16 code units
 SCENE_RE = re.compile(r"^[0-9]+$")
+# 与 Hub sourceRepoUrl.js / CLI Go 校验同一套平台白名单
+ALLOWED_SOURCE_REPO_HOSTS = {"github.com", "gitee.com", "gitlab.com"}
+MSG_SOURCE_REPO_FORMAT = "请输入有效的源码仓库地址，格式为 https://域名/owner/repo。"
 TEXT_BLOCK_TYPES = {"step", "paragraph", "h1", "h2", "h3", "h4", "h5", "h6",
                     "bullet", "number", "todo", "quote", "code", "divider"}
+
+
+def _normalize_source_repo_url(raw):
+    """规范化二次创作源码仓；成功返回 (True, url)，失败返回 (False, 中文错误)。"""
+    text = (raw or "").strip()
+    if not text:
+        return False, MSG_SOURCE_REPO_FORMAT
+    try:
+        parts = urlsplit(text)
+    except Exception:
+        return False, MSG_SOURCE_REPO_FORMAT
+    if parts.scheme.lower() != "https":
+        return False, MSG_SOURCE_REPO_FORMAT
+    if parts.username or parts.password or parts.query or parts.fragment:
+        return False, MSG_SOURCE_REPO_FORMAT
+    host = (parts.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    if host not in ALLOWED_SOURCE_REPO_HOSTS:
+        return False, MSG_SOURCE_REPO_FORMAT
+    path = parts.path or ""
+    path = path.rstrip("/")
+    if path.lower().endswith(".git"):
+        path = path[:-4]
+    segs = [s for s in path.split("/") if s]
+    if len(segs) != 2:
+        return False, MSG_SOURCE_REPO_FORMAT
+    owner, repo = segs[0], segs[1]
+    if "?" in owner or "#" in owner or "?" in repo or "#" in repo:
+        return False, MSG_SOURCE_REPO_FORMAT
+    return True, f"https://{host}/{owner}/{repo}"
 # Modern deployment.blocks uses one config envelope for every tool. Keep these
 # config-relative fields aligned with internal/service/app_tool_blocks.go.
 TOOL_CONFIG_FIELDS = {
-    "flash-firmware": {"device_id", "device_type", "flash_mode", "firmware_url", "firmware_name", "firmware_size", "flash_address", "project_zip_url", "project_zip_name", "project_zip_size", "precheck_fields", "muse_gadget", "full_flash"},
+    "flash-firmware": {
+        "device_id", "device_type", "flash_mode", "firmware_url", "firmware_name", "firmware_size",
+        "flash_address", "project_zip_url", "project_zip_name", "project_zip_size", "precheck_fields",
+        "muse_gadget", "full_flash",
+        # codecraft-flash Hub 部署扩展键（与 CLI app_tool_blocks.go 白名单对齐）
+        "write_policy", "mcu_target", "mcu_variant", "firmware_sha256", "flash_baud_rate",
+        "flash_ranges", "flash_upgrade_ranges", "flash_selected_ranges",
+        "post_flash_config", "sensecraft_capabilities",
+    },
     "deploy-ai-model": {"model", "device_type", "powerMode", "conf", "iou", "threshold", "triggerAction", "deploy_tool_entry", "firmware_url"},
     "ai-vibration": {"detectionType", "deviceType", "windowSize", "isPower", "gpio", "dStatus"},
     "deploy-container-app": {"app_id", "app_key", "app_display_name", "app_icon", "app_description", "architecture", "architectures", "version", "version_options", "install_form", "merged_service", "user_override_flags", "form_field_values", "raw_by_version", "detail_form_fields"},
@@ -39,6 +81,12 @@ TOOL_CONFIG_FIELDS = {
     "aily-blockly": {"project_id", "device_id"},
 }
 FLASH_ADDRESSES = {"0x0", "0x4000", "0x10000", "0x90000"}
+# Align with internal/service/app_tool_blocks.go validateFlashPrecheckFields.
+PRECHECK_FIELD_KEYS = {
+    "key", "name", "type", "required", "secret", "default", "tooltip",
+    "max_bytes", "minimum", "maximum",
+}
+PRECHECK_FIELD_TYPES = {"string", "integer"}
 # Keep aligned with museDeviceTable (muse: true) and tool-blocks.md.
 MUSE_GADGET_SKUS = {
     "114993068", "114993069", "114993070", "114993071",  # Indicator D1 / D1S / D1L / D1Pro
@@ -236,7 +284,7 @@ def main():
         vio("identity.created_at must be an RFC3339 timestamp with timezone or null")
 
     info = m.get("info", {})
-    if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "license", "author", "activity_id"}:
+    if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "allow_remix", "source_repo_url", "license", "author", "activity_id"}:
         vio("info contains unsupported fields; use the documented app info keys")
     name = info.get("app_name", "")
     if not isinstance(name, str) or not name.strip():
@@ -253,12 +301,34 @@ def main():
         vio("info.scene must be a numeric string id from app_scenarios_array")
     elif scene_ids and scene not in scene_ids:
         vio("info.scene is not in the supplied app_scenarios_array ids")
-    for flag in ("allow_clone", "allow_commerce"):
+    for flag in ("allow_clone", "allow_commerce", "allow_remix"):
         if type(info.get(flag)) is not int or info[flag] not in (0, 1):
             vio(f"info.{flag} must be integer 0 or 1")
     for key in ("license", "author"):
         if not isinstance(info.get(key), str):
             vio(f"info.{key} must be a string (empty is allowed)")
+    # Hub v1.2：allow_remix=1 时源码仓必填；与平台内 allow_clone 解耦
+    repo = info.get("source_repo_url")
+    if info.get("allow_remix") == 1:
+        if not isinstance(repo, str) or not repo.strip():
+            vio("开启允许二次创作后，请填写源码仓库地址。")
+        else:
+            ok, msg = _normalize_source_repo_url(repo)
+            if not ok:
+                vio(msg)
+            else:
+                info["source_repo_url"] = msg
+    elif repo is None:
+        pass  # 关闭二次创作时允许 null/省略
+    elif isinstance(repo, str):
+        if repo.strip():
+            ok, msg = _normalize_source_repo_url(repo)
+            if not ok:
+                vio(msg)
+            else:
+                info["source_repo_url"] = msg
+    else:
+        vio("info.source_repo_url must be a string, null, or omitted")
     activity_id = info.get("activity_id")
     if activity_id is not None and (type(activity_id) is not int or not 0 < activity_id <= 2**63 - 1):
         vio("info.activity_id must be a positive integer within the CLI's int64 range, or null/omitted for no activity")
@@ -571,6 +641,68 @@ def main():
                             f"{shape_addr} on device_id {device_id} — that offset expects an application-region .bin "
                             f"(typically ≤ {FLASH_MAX_APP_REGION_BYTES} bytes), not a whole-flash/merged image"
                         )
+                # Hub v1.2：与 CLI Go validateFlashPrecheckFields 对齐（拒绝未知键含 legacy info）
+                raw_pf = cfg.get("precheck_fields")
+                if raw_pf is not None:
+                    if not isinstance(raw_pf, list):
+                        vio(f"{label}: config.precheck_fields must be an array")
+                    else:
+                        for pi, item in enumerate(raw_pf):
+                            if not isinstance(item, dict):
+                                vio(f"{label}: config.precheck_fields[{pi}] must be an object")
+                                continue
+                            bad = set(item) - PRECHECK_FIELD_KEYS
+                            if bad:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] has unsupported key(s) {sorted(bad)!r} "
+                                    f"(allowed: {sorted(PRECHECK_FIELD_KEYS)}; legacy info is rejected)"
+                                )
+                            pkey = item.get("key")
+                            if not isinstance(pkey, str) or not pkey.strip():
+                                vio(f"{label}: config.precheck_fields[{pi}] requires non-empty string key")
+                                pkey = ""
+                            pname = item.get("name")
+                            if not isinstance(pname, str) or not pname.strip():
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) requires non-empty string name"
+                                )
+                            ptype = item.get("type")
+                            if ptype not in PRECHECK_FIELD_TYPES:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) type must be "
+                                    "\"string\" or \"integer\""
+                                )
+                            if "required" in item and type(item["required"]) is not bool:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) required must be a boolean"
+                                )
+                            secret = False
+                            if "secret" in item:
+                                if type(item["secret"]) is not bool:
+                                    vio(
+                                        f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) secret must be a boolean"
+                                    )
+                                else:
+                                    secret = item["secret"]
+                            if secret and "default" in item:
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) secret fields must not "
+                                    "set default"
+                                )
+                            if "tooltip" in item and not isinstance(item["tooltip"], str):
+                                vio(
+                                    f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) tooltip must be a string"
+                                )
+                            # bool 是 int 子类，必须用 type() 排除
+                            for num_key in ("max_bytes", "minimum", "maximum"):
+                                if num_key not in item:
+                                    continue
+                                val = item[num_key]
+                                if type(val) is bool or not isinstance(val, (int, float)):
+                                    vio(
+                                        f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) {num_key} "
+                                        "must be a number"
+                                    )
             if block_type == "node-red":
                 if cfg.get("flow_data") is not None and not isinstance(cfg["flow_data"], (dict, list)):
                     vio(f"{label}: config.flow_data must be an object or array, not a JSON string")

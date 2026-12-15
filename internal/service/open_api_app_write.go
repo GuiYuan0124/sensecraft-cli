@@ -248,6 +248,16 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 				return nil, err
 			}
 		}
+		// 创建前尽早拦截：payload 已写 allow_remix=1 却缺源码仓时，避免先 create 出空壳再失败。
+		// 与平台内 allow_clone / 活动隐式 clone 无关。
+		if allowCloneIsOne(extra["allow_remix"]) {
+			raw, touched := extra["source_repo_url"]
+			if repo, apply, err := resolveSourceRepoForSave(extra["allow_remix"], raw, touched, nil); err != nil {
+				return nil, err
+			} else if apply {
+				extra["source_repo_url"] = repo
+			}
+		}
 	}
 
 	created, err := s.client.Post(enum.AIApiPathAppCreate, map[string]any{"app_name": name})
@@ -393,6 +403,9 @@ type AppUpdateParams struct {
 var appInfoMergeKeys = []string{
 	"app_name", "excerpt", "scene", "allow_clone", "allow_commerce",
 	"images", "license", "author",
+	// Hub v1.2：二次创作开关 + 源码仓；与平台内 allow_clone 解耦，稀疏更新一并回填。
+	"allow_remix",
+	"source_repo_url",
 }
 
 func (s AppService) UpdateApp(p AppUpdateParams) (json.RawMessage, error) {
@@ -598,6 +611,13 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 	if _, ok := body["allow_clone"]; ok {
 		userSetAllowClone = true
 	}
+	// 合并前记录是否显式改了源码仓，避免 merge 回填后误判为「本次已传」。
+	userSetSourceRepo := false
+	var patchSourceRepo any
+	if raw, ok := body["source_repo_url"]; ok {
+		userSetSourceRepo = true
+		patchSourceRepo = raw
+	}
 
 	existing, err := s.loadExistingApp(appID)
 	if err != nil {
@@ -625,6 +645,18 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 
 	if patchTouchesAppInfo(body) {
 		mergeAppInfoFromExisting(body, existing)
+	}
+
+	// Hub v1.2：按 allow_remix 校验/规范化 source_repo_url（活动隐式 allow_clone 不影响此项）。
+	effectiveAllowRemix := body["allow_remix"]
+	if _, ok := body["allow_remix"]; !ok {
+		effectiveAllowRemix = existing["allow_remix"]
+	}
+	existingRepo := existing["source_repo_url"]
+	if repo, apply, err := resolveSourceRepoForSave(effectiveAllowRemix, patchSourceRepo, userSetSourceRepo, existingRepo); err != nil {
+		return nil, err
+	} else if apply {
+		body["source_repo_url"] = repo
 	}
 
 	// Console info save: published apps keep be_public=1 while writing the sketch.

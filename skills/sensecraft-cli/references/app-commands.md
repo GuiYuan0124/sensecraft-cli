@@ -98,6 +98,26 @@ Use stdout `deployment` in `app create` / `app update`, or skip this step and pa
 
 `--from-json` rejects text blocks whose `content` is still Markdown (`**bold**`, `` `code` ``, a leading `#` or list marker). `code` block source is exempt. The same write fills a paragraph that is only a video URL, a remote file link, and a remote image up to the editor's HTML. A video URL inside a sentence is left as text.
 
+### `app precheck`
+
+**Status: implemented.** Offline publish/upload self-check for a local Hub manifest (and optional firmware `.bin`). **No Access Key**, no network, no LLM. Does **not** validate `scene` against `app_scenarios_array` (that happens on `app create` / `app update` via cloud constants).
+
+| Flag | Required | Notes |
+|------|----------|-------|
+| `--manifest` | yes | Path to `codecraft-app.json` |
+| `--bin` | no | Firmware `.bin` to scan for embedded plaintext secrets (repeatable) |
+| `--apply-suggestions` | no | Write suggested `precheck_fields` into the flash-firmware config (declarations only; never secret values) |
+
+Rules: scan plaintext secret shapes; require secret-ish field names to be declared in `precheck_fields`; reject `secret: true` fields that set `default`. Never prints secret values. Does not patch binaries — rebuild without plaintext.
+
+```bash
+sensecraft-cli app precheck --manifest codecraft-app.json
+sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
+sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions
+```
+
+Run before `file upload` / `app create` / `app update` / `app publish` when the sketch has flash config or secrets. Failures print JSON findings and exit non-zero.
+
 ### `app create` / `app update`
 
 **Status: implemented.**
@@ -155,7 +175,7 @@ sensecraft-cli app create --name "My App"
 
 Rejects `be_public=1` / `privacy=1` in **user** payload. If the app is already public (`be_public=1`), CLI injects `be_public=1` on info saves (Console) and JSON includes `sketch_saved`. Under review (`be_public=2`): **refused**. Others' apps (`user_id` ≠ profile): **refused**.
 
-**Info patch merge:** if `--from-json` touches any of `app_name` / `excerpt` / `scene` / `allow_clone` / `allow_commerce` / `images` / `license` / `author`, CLI loads `view_app` (sketch) and fills missing info keys before `update_app`. Sparse `{"app_name":"…"}` rename is OK. Materials/deployment-only JSON is **not** force-merged with info. Private info saves still do **not** copy `be_public` from the existing view.
+**Info patch merge:** if `--from-json` touches any of `app_name` / `excerpt` / `scene` / `allow_clone` / `allow_commerce` / `allow_remix` / `source_repo_url` / `images` / `license` / `author`, CLI loads `view_app` (sketch) and fills missing info keys before `update_app`. Sparse `{"app_name":"…"}` rename is OK. Materials/deployment-only JSON is **not** force-merged with info. Private info saves still do **not** copy `be_public` from the existing view.
 
 **Always verify** after update (`app view` / `app list`) — API may return `{}` on success.
 
@@ -178,7 +198,7 @@ sensecraft-cli app update --id <app_id> --cancel-activity-id 1 --yes
 
 `cancel_activity_id` must be a positive integer. CLI sends it as a JSON number and does not check the ongoing list or change `allow_clone`. Omitting it leaves participation unchanged. The same id cannot be both `activity_id` and `cancel_activity_id`.
 
-When `--activity-id` is set and this JSON does not include `allow_clone`, CLI sets `allow_clone` to `1` unless the sketch is already `1`. That matches the web contest save. An explicit `allow_clone` in the JSON is kept.
+When `--activity-id` is set and this JSON does not include `allow_clone`, CLI sets `allow_clone` to `1` unless the sketch is already `1`. That matches the web contest save. An explicit `allow_clone` in the JSON is kept. This is platform clone eligibility only — it does **not** enable `allow_remix` or require `source_repo_url`.
 
 ### `app publish` / `app unpublish` / `app delete` (L2)
 
