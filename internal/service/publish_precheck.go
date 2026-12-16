@@ -211,11 +211,16 @@ func suggestFromFieldNames(root map[string]any, existing []string, result *Publi
 		if hint == "wifi_ssid" {
 			secret = false
 		}
+		required := true
+		// wifi 密码按产品口径默认可空：开放网络、设备稍后自己配网都不能被卡住
+		if hint == "wifi_password" || hint == "wifi_passwd" || hint == "wifi_psk" || hint == "wlan_password" || hint == "wifi_ssid" {
+			required = false
+		}
 		result.SuggestedPrecheck = append(result.SuggestedPrecheck, SuggestedPrecheckField{
 			Key:      hint,
 			Name:     name,
 			Type:     "string",
-			Required: true,
+			Required: required,
 			Secret:   secret,
 			Tooltip:  "烧录时由用户填写；勿写入固件或 manifest 明文",
 		})
@@ -232,14 +237,14 @@ func suggestFromFieldNames(root map[string]any, existing []string, result *Publi
 	if strings.Contains(lower, "wifi") || strings.Contains(lower, "wlan") || strings.Contains(lower, "ssid") {
 		if _, ok := existingSet["wifi_ssid"]; !ok && !suggestedHasKey(result.SuggestedPrecheck, "wifi_ssid") {
 			result.SuggestedPrecheck = append(result.SuggestedPrecheck, SuggestedPrecheckField{
-				Key: "wifi_ssid", Name: "Wi-Fi SSID", Type: "string", Required: true, Secret: false,
-				Tooltip: "烧录时填写；勿硬编码到固件",
+				Key: "wifi_ssid", Name: "Wi-Fi SSID", Type: "string", Required: false, Secret: false,
+				Tooltip: "烧录时填写；可空，开放网络或设备稍后配网时不必卡住",
 			})
 		}
 		if _, ok := existingSet["wifi_password"]; !ok && !suggestedHasKey(result.SuggestedPrecheck, "wifi_password") {
 			result.SuggestedPrecheck = append(result.SuggestedPrecheck, SuggestedPrecheckField{
-				Key: "wifi_password", Name: "Wi-Fi password", Type: "string", Required: true, Secret: true,
-				Tooltip: "烧录时填写；secret 字段禁止 default",
+				Key: "wifi_password", Name: "Wi-Fi password", Type: "string", Required: false, Secret: true,
+				Tooltip: "烧录时填写；secret 字段禁止 default；可空",
 			})
 			result.Findings = append(result.Findings, PrecheckFinding{
 				Severity: "warning",

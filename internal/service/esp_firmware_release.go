@@ -240,6 +240,8 @@ func BuildFlashFirmwareBlockFromRelease(release *EspFirmwareRelease, deviceID, f
 	if baud <= 0 {
 		baud = 115200
 	}
+	precheck := clonePrecheckFieldMaps(release.Manifest.PrecheckFields)
+	RelaxOfficialAndWiFiRequired(precheck)
 	cfg := map[string]any{
 		"device_id":        deviceID,
 		"flash_mode":       "bin",
@@ -252,7 +254,11 @@ func BuildFlashFirmwareBlockFromRelease(release *EspFirmwareRelease, deviceID, f
 		"write_policy":     "full_image",
 		"muse_gadget":      false,
 		"full_flash":       false,
-		"precheck_fields":  clonePrecheckFields(release.Manifest.PrecheckFields),
+		"precheck_fields":  mapsToAnySlice(precheck),
+	}
+	// 官方应用必须带 sensecraft_capabilities，硬件 app-config 不能带这个字段，只能在 Hub 烧录块补上
+	if caps := InferOfficialCapabilities(precheck, release.BinPath); len(caps) > 0 {
+		cfg["sensecraft_capabilities"] = caps
 	}
 	if firmwareURL != "" {
 		cfg["firmware_url"] = firmwareURL
@@ -272,9 +278,21 @@ func BuildFlashFirmwareBlockFromRelease(release *EspFirmwareRelease, deviceID, f
 }
 
 func clonePrecheckFields(fields []map[string]any) []any {
-	out := make([]any, 0, len(fields))
+	return mapsToAnySlice(clonePrecheckFieldMaps(fields))
+}
+
+func clonePrecheckFieldMaps(fields []map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(fields))
 	for _, f := range fields {
 		out = append(out, cloneAnyMap(f))
+	}
+	return out
+}
+
+func mapsToAnySlice(fields []map[string]any) []any {
+	out := make([]any, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, f)
 	}
 	return out
 }

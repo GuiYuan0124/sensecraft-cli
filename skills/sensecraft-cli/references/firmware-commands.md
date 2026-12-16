@@ -35,7 +35,7 @@ Same guidance appears on `app blocks` → `flash-firmware.device_defaults` and i
 | `--name` | no | Optional OSS `file_name` for `--upload` (same flag as `file upload --name`) |
 | `--dry-run` | no | Never upload; print block without `firmware_url` |
 
-CLI verifies `image.size` / `image.sha256`, rejects truncated/replaced BIN, checks `layout.base_address` against the SKU, and prints a block with `flash_mode=bin`, `flash_baud_rate`, `precheck_fields`, and `post_flash_config` from the release manifest. Put `block` into `deployment.blocks` for `app create` / `app update`.
+CLI verifies `image.size` / `image.sha256`, rejects truncated/replaced BIN, checks `layout.base_address` against the SKU, and prints a block with `flash_mode=bin`, `flash_baud_rate`, `precheck_fields`, and `post_flash_config` from the release manifest. If the release declares the official credential keys `api_origin`, `device_eui`, `device_key` and `org_id`, import also writes Hub `sensecraft_capabilities` from Device API paths found in `firmware.bin` (`LLM`, `ASR`, `TTS`, `Image generation`). Hardware `app-config.json` must not carry `sensecraft_capabilities`. Official credential fields and `wifi_ssid` / `wifi_password` are imported as optional. Put `block` into `deployment.blocks` for `app create` / `app update`.
 
 ```bash
 sensecraft-cli firmware import-release --path .codecraft/release --device-id 100056818
