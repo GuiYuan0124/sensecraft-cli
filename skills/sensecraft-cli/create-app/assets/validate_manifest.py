@@ -164,14 +164,19 @@ QUANTITY_RE = re.compile(r"^[1-9][0-9]*$")
 # Shapes that must never appear in fields that get published. Matches
 # credential VALUES (known prefixes, key=value assignments), never the mere
 # words "token"/"password" — instructions about creating a token are legit.
+# Keep aligned with internal/service/publish_precheck.go (APPLICA-10: amap/32-hex).
 SECRET_VALUE_RE = re.compile(
     r"(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}"
-    r"|(?:access[_-]?key|password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,})",
+    r"|(?:access[_-]?key|password|passwd|secret|api[_-]?key|amap[_-]?key|gaode[_-]?key"
+    r"|weather[_-]?key|amap[_-]?web[_-]?key)\s*[:=]\s*\S{6,}"
+    r"|(?:^|[^A-Za-z0-9_])key\s*[:=]\s*[0-9a-f]{32}\b)",
     re.IGNORECASE,
 )
-LONG_HEX_RE = re.compile(r"\b[0-9a-f]{40,}\b")
+# ≥32 hex covers Gaode Web Key / MD5-shaped secrets; shorter hex stays unscanned.
+LONG_HEX_RE = re.compile(r"\b[0-9a-f]{32,}\b", re.IGNORECASE)
 SECRET_FIELDS = {"access_key", "api_key", "password", "passwd", "secret",
-                 "device_key", "sdk_token", "access_token", "refresh_token"}
+                 "device_key", "sdk_token", "access_token", "refresh_token",
+                 "amap_key", "gaode_key", "weather_key", "amap_web_key"}
 INPUT_PLACEHOLDER_RE = re.compile(r"^(?:<[^>]+>|\$\{[^}]+\}|YOUR_[A-Z0-9_]+)$")
 # Keep these aligned with rawMarkdownPatterns in internal/service/app_doc.go.
 RAW_MARKDOWN_RE = re.compile(
@@ -771,10 +776,9 @@ def main():
             for index, child in enumerate(value):
                 check_public_values(child, f"{location}[{index}]")
         elif isinstance(value, str):
-            if SECRET_VALUE_RE.search(value):
+            # 与 publish_precheck 对齐：赋值形态与 ≥32 hex 一律按违规拦截（不回显原文）。
+            if SECRET_VALUE_RE.search(value) or LONG_HEX_RE.search(value):
                 vio(f"{location}: secret-shaped value in publishable data (value redacted)")
-            elif LONG_HEX_RE.search(value):
-                warn(f"{location}: long hex literal in publishable data; review whether it is a public hash")
 
     for section in ("info", "deployment"):
         check_public_values(m[section], section)

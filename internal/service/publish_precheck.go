@@ -40,16 +40,20 @@ type PublishPrecheckResult struct {
 }
 
 // 常见密钥字段名（规则扫描）；命中后要求进 precheck_fields 且不得明文落盘。
+// 含高德/天气等厂商常用命名，避免只认 api_key 时漏拦。
 var secretFieldNameHints = []string{
 	"wifi_password", "wifi_passwd", "wifi_psk", "wlan_password",
 	"password", "passwd", "api_key", "apikey", "access_key", "secret",
 	"secret_key", "token", "auth_token", "device_key", "sdk_token",
+	"amap_key", "gaode_key", "weather_key", "amap_web_key",
 }
 
 // secretValueRE 对齐 validate_manifest.py：匹配凭证「值」形态，不因单纯出现 password 一词误报。
-var secretValueRE = regexp.MustCompile(`(?i)(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}|(?:access[_-]?key|password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,})`)
+// 额外覆盖 amap_key/gaode_key/weather_key，以及「key=32位hex」这类控制台复制形态（避免裸 \bkey\b 误伤）。
+var secretValueRE = regexp.MustCompile(`(?i)(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}|(?:access[_-]?key|password|passwd|secret|api[_-]?key|amap[_-]?key|gaode[_-]?key|weather[_-]?key|amap[_-]?web[_-]?key)\s*[:=]\s*\S{6,}|(?:^|[^A-Za-z0-9_])key\s*[:=]\s*[0-9a-f]{32}\b)`)
 
-var longHexRE = regexp.MustCompile(`(?i)\b[0-9a-f]{40,}\b`)
+// longHexRE：≥32 位连续 hex（覆盖高德 Web Key / MD5 形态）。短于 32 不拦，降低颜色值/短 hash 误报。
+var longHexRE = regexp.MustCompile(`(?i)\b[0-9a-f]{32,}\b`)
 
 // PublishPrecheckOptions 自检选项。
 type PublishPrecheckOptions struct {
@@ -174,8 +178,13 @@ func collectExistingPrecheck(root map[string]any) ([]string, []map[string]any) {
 	return keys, fields
 }
 
+// textLooksLikeSecret 判断文本是否含疑似明文密钥形态（赋值式或长 hex）；不返回命中原文。
+func textLooksLikeSecret(text string) bool {
+	return secretValueRE.MatchString(text) || longHexRE.MatchString(text)
+}
+
 func scanTextSecrets(text, location string, result *PublishPrecheckResult) {
-	if secretValueRE.MatchString(text) || longHexRE.MatchString(text) {
+	if textLooksLikeSecret(text) {
 		result.Findings = append(result.Findings, PrecheckFinding{
 			Severity: "error",
 			Code:     "plaintext_secret",
@@ -282,7 +291,8 @@ func scanBinSecrets(binPath string, result *PublishPrecheckResult) {
 		}
 	}
 	text := printable.String()
-	if secretValueRE.MatchString(text) {
+	// 与 manifest 文本扫描共用规则（含 ≥32 hex），避免 bin 漏拦高德类裸 key。
+	if textLooksLikeSecret(text) {
 		result.Findings = append(result.Findings, PrecheckFinding{
 			Severity: "error",
 			Code:     "bin_plaintext_secret",

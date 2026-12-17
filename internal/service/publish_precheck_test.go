@@ -151,6 +151,109 @@ func TestScanBinSecrets(t *testing.T) {
 	}
 }
 
+// 合成 32 位 hex（高德 Web Key / MD5 形态）；测试数据非真实凭证。
+const fakeAmapHex32 = "0123456789abcdef0123456789abcdef"
+
+func TestRunPublishPrecheckDetectsAmapStyleHexAndAssignments(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name string
+		note string
+	}{
+		{"bare_hex32", fakeAmapHex32},
+		{"amap_key_assign", "amap_key=" + fakeAmapHex32},
+		{"gaode_key_assign", "gaode_key:" + fakeAmapHex32},
+		{"key_eq_hex32", "key=" + fakeAmapHex32},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, tc.name+".json")
+			manifest := map[string]any{
+				"info": map[string]any{"app_name": "Weather", "excerpt": "amap weather demo", "scene": "7"},
+				"deployment": map[string]any{
+					"blocks": []any{
+						map[string]any{
+							"type":   "flash-firmware",
+							"config": map[string]any{"device_id": "100056818", "note": tc.note},
+						},
+					},
+				},
+			}
+			raw, err := json.Marshal(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.OK {
+				t.Fatalf("expected plaintext intercept for %s, got %#v", tc.name, res)
+			}
+			joined := findingsText(res)
+			if !strings.Contains(joined, "plaintext") && !strings.Contains(joined, "明文") {
+				t.Fatalf("expected plaintext finding for %s, got %s", tc.name, joined)
+			}
+			if strings.Contains(joined, fakeAmapHex32) {
+				t.Fatalf("must not echo amap-style secret for %s: %s", tc.name, joined)
+			}
+		})
+	}
+}
+
+func TestRunPublishPrecheckIgnoresShortHex(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "short.json")
+	// 16 位 hex / 短颜色值不应触发 ≥32 规则
+	manifest := map[string]any{
+		"info": map[string]any{
+			"app_name": "Color",
+			"excerpt":  "theme #ff00aa and id deadbeefcafebabe",
+			"scene":    "7",
+		},
+		"deployment": map[string]any{"blocks": []any{}},
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.OK {
+		t.Fatalf("short hex must not fail precheck: %s", findingsText(res))
+	}
+}
+
+func TestScanBinSecretsDetectsAmapHex32(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "fw.bin")
+	payload := append([]byte{0x00}, []byte("cfg "+fakeAmapHex32+" end")...)
+	payload = append(payload, 0x00)
+	if err := os.WriteFile(bin, payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mani := filepath.Join(dir, "app.json")
+	_ = os.WriteFile(mani, []byte(`{"info":{"app_name":"a","excerpt":"b","scene":"7"},"deployment":{"blocks":[]}}`), 0o644)
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: mani, BinPaths: []string{bin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.OK {
+		t.Fatal("expected bin amap-hex plaintext failure")
+	}
+	if strings.Contains(findingsText(res), fakeAmapHex32) {
+		t.Fatal("must not echo bin amap-style secret")
+	}
+}
+
 // TestRunPublishPrecheckDoesNotEnforceLocalSceneCatalog 锁住口径：
 // precheck 不得用本地 1–7 目录判 scene。空 scene、超出旧范围的 id 都不应因此失败。
 // 合法 scene 由写入路径对照云端 app_scenarios_array，不在这条离线命令里复制一份。
