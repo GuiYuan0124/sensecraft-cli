@@ -109,7 +109,10 @@ func TestFlashPrecheckFieldsShape(t *testing.T) {
 	ok["config"].(map[string]any)["mcu_target"] = "esp-idf/sensecap-watcher"
 	ok["config"].(map[string]any)["firmware_sha256"] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	ok["config"].(map[string]any)["flash_baud_rate"] = 3000000
-	ok["config"].(map[string]any)["post_flash_config"] = map[string]any{"protocol": "serial-json-v1"}
+	ok["config"].(map[string]any)["post_flash_config"] = map[string]any{
+		"protocol": "serial-json-v2", "app_id": "sensecap-watcher.cloud_capability_test",
+		"schema_version": 1, "baud_rate": 115200,
+	}
 	ok["config"].(map[string]any)["sensecraft_capabilities"] = []any{"serial-json-v1"}
 	if err := ValidateDeploymentBlocks(toolBlockBody(ok)); err != nil {
 		t.Fatalf("codecraft-flash keys + valid precheck should pass: %v", err)
@@ -121,6 +124,17 @@ func TestFlashPrecheckFieldsShape(t *testing.T) {
 	}
 	if err := ValidateDeploymentBlocks(toolBlockBody(badInfo)); err == nil || !strings.Contains(err.Error(), "unsupported key") {
 		t.Fatalf("expected reject info key, got %v", err)
+	}
+
+	badProtocol := base()
+	badProtocol["config"].(map[string]any)["precheck_fields"] = []any{
+		map[string]any{"key": "wifi_ssid", "name": "SSID", "type": "string"},
+	}
+	badProtocol["config"].(map[string]any)["post_flash_config"] = map[string]any{
+		"protocol": "serial-json-v3", "app_id": "demo", "schema_version": 1, "baud_rate": 115200,
+	}
+	if err := ValidateDeploymentBlocks(toolBlockBody(badProtocol)); err == nil || !strings.Contains(err.Error(), "serial-json-v1 or serial-json-v2") {
+		t.Fatalf("expected reject unknown protocol, got %v", err)
 	}
 
 	badType := base()

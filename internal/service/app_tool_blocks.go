@@ -565,6 +565,17 @@ func validateAppToolBlock(block map[string]any, kind string, index int, material
 	if err := validateFlashPrecheckFields(label, cfg); err != nil {
 		return err
 	}
+	// 写参声明有则校验协议；当前硬件固件是 serial-json-v2，Muse 存量仍是 v1。
+	if raw, ok := cfg["post_flash_config"]; ok && raw != nil {
+		pfc, isMap := raw.(map[string]any)
+		if !isMap {
+			log.Printf("%s post_flash_config 非对象", flashConfigLogPrefix)
+			return fmt.Errorf("%s: config.post_flash_config must be an object", label)
+		}
+		if err := validatePostFlashConfig(label, pfc); err != nil {
+			return err
+		}
+	}
 	if caps, ok := cfg["sensecraft_capabilities"]; ok && caps != nil {
 		if _, isArr := caps.([]any); !isArr {
 			log.Printf("%s sensecraft_capabilities 须为数组", flashConfigLogPrefix)
@@ -572,6 +583,60 @@ func validateAppToolBlock(block map[string]any, kind string, index int, material
 		}
 	}
 	return nil
+}
+
+// validatePostFlashConfig 校验烧录后写参声明。
+// protocol 只接受 serial-json-v1（Muse 存量）和 serial-json-v2（当前硬件固件）。
+func validatePostFlashConfig(label string, pfc map[string]any) error {
+	protocol := strings.TrimSpace(stringFromMap(pfc, "protocol"))
+	if protocol != "serial-json-v1" && protocol != "serial-json-v2" {
+		log.Printf("%s post_flash_config.protocol 不支持 protocol=%s", flashConfigLogPrefix, protocol)
+		return fmt.Errorf("%s: config.post_flash_config.protocol must be serial-json-v1 or serial-json-v2", label)
+	}
+	appID := strings.TrimSpace(stringFromMap(pfc, "app_id"))
+	if appID == "" || len(appID) > 96 {
+		return fmt.Errorf("%s: config.post_flash_config.app_id is required", label)
+	}
+	for _, r := range appID {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '.' || r == '-' {
+			continue
+		}
+		return fmt.Errorf("%s: config.post_flash_config.app_id is invalid", label)
+	}
+	schemaVersion, ok := intFromAny(pfc["schema_version"])
+	if !ok || schemaVersion < 1 {
+		return fmt.Errorf("%s: config.post_flash_config.schema_version must be an integer >= 1", label)
+	}
+	baudRate, ok := intFromAny(pfc["baud_rate"])
+	if !ok || baudRate < 9600 || baudRate > 921600 {
+		return fmt.Errorf("%s: config.post_flash_config.baud_rate must be an integer between 9600 and 921600", label)
+	}
+	return nil
+}
+
+// intFromAny 把 JSON 数字收成 int。CLI 解码后常见 float64。
+func intFromAny(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int32:
+		return int(n), true
+	case int64:
+		return int(n), true
+	case float64:
+		if n != float64(int(n)) {
+			return 0, false
+		}
+		return int(n), true
+	case json.Number:
+		i, err := n.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return int(i), true
+	default:
+		return 0, false
+	}
 }
 
 // validateFlashPrecheckFields 校验烧录后参数字段定义。
