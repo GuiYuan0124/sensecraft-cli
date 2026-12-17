@@ -53,6 +53,81 @@ func TestRunPublishPrecheckDetectsPlaintextAndSuggestsWiFi(t *testing.T) {
 	if len(res.SuggestedPrecheck) == 0 {
 		t.Fatalf("expected wifi/precheck suggestions, got none")
 	}
+	// 规则层命中时仍必须带 AI 自检提示词（APPLICA-10：规则不能单独当完整方案）
+	if strings.TrimSpace(res.AIPrompt) == "" {
+		t.Fatal("expected non-empty ai_prompt even when rules fail")
+	}
+	if strings.Contains(res.AIPrompt, "sk-abcdefghijklmnopqrstuvwxyz") {
+		t.Fatal("ai_prompt must not embed secret values")
+	}
+}
+
+// TestRunPublishPrecheckDetectsAmapHex 覆盖高德类 32 位 hex / amap_key 赋值快拦。
+func TestRunPublishPrecheckDetectsAmapHex(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.json")
+	// 伪造 32 hex，非真实密钥；仅验证规则能拦、且不回显。
+	fakeHex := "aabbccddeeff00112233445566778899"
+	manifest := map[string]any{
+		"info": map[string]any{"app_name": "Weather", "excerpt": "amap demo", "scene": "2"},
+		"deployment": map[string]any{
+			"blocks": []any{
+				map[string]any{
+					"type": "flash-firmware",
+					"config": map[string]any{
+						"note": "amap_key=" + fakeHex,
+					},
+				},
+			},
+		},
+	}
+	raw, _ := json.Marshal(manifest)
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.OK {
+		t.Fatal("expected amap/hex plaintext failure")
+	}
+	if strings.Contains(findingsText(res), fakeHex) {
+		t.Fatal("must not echo amap hex in findings")
+	}
+	if strings.TrimSpace(res.AIPrompt) == "" {
+		t.Fatal("expected ai_prompt")
+	}
+}
+
+// TestRunPublishPrecheckAlwaysReturnsAIPrompt 干净 manifest 也必须返回 AI 提示词。
+func TestRunPublishPrecheckAlwaysReturnsAIPrompt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.json")
+	_ = os.WriteFile(path, []byte(`{"info":{"app_name":"a","excerpt":"b","scene":"7"},"deployment":{"blocks":[]}}`), 0o644)
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.OK {
+		t.Fatalf("clean manifest should pass rules: %s", findingsText(res))
+	}
+	if !strings.Contains(res.AIPrompt, "密钥泄露自检") {
+		t.Fatalf("expected Chinese AI prompt, got %q", res.AIPrompt[:min(80, len(res.AIPrompt))])
+	}
+	if !strings.Contains(res.AIPrompt, path) {
+		t.Fatalf("prompt should mention manifest path %q", path)
+	}
+}
+
+func TestSecretLeakAIPromptMentionsBins(t *testing.T) {
+	p := SecretLeakAIPrompt("/tmp/app.json", []string{"/build/out/fw.bin", ""})
+	if !strings.Contains(p, "fw.bin") {
+		t.Fatalf("expected bin basename in prompt: %s", p)
+	}
+	if strings.Contains(p, "/build/out/") {
+		t.Fatal("prompt should use basename only, not full path that may leak workspace layout unnecessarily")
+	}
 }
 
 func TestRunPublishPrecheckRejectsSecretDefault(t *testing.T) {
@@ -148,6 +223,33 @@ func TestScanBinSecrets(t *testing.T) {
 	}
 	if strings.Contains(findingsText(res), "SuperSecretValue99") {
 		t.Fatal("must not echo bin secret")
+	}
+}
+
+// TestScanBinSecretsDetectsLongHex 固件可打印串中的 ≥32 hex 也应被拦（与 manifest 规则对齐）。
+func TestScanBinSecretsDetectsLongHex(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "fw.bin")
+	fakeHex := "0123456789abcdef0123456789abcdef"
+	payload := append([]byte{0xff}, []byte(fakeHex)...)
+	payload = append(payload, 0x00)
+	if err := os.WriteFile(bin, payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mani := filepath.Join(dir, "app.json")
+	_ = os.WriteFile(mani, []byte(`{"info":{"app_name":"a","excerpt":"b","scene":"7"},"deployment":{"blocks":[]}}`), 0o644)
+	res, err := RunPublishPrecheck(PublishPrecheckOptions{ManifestPath: mani, BinPaths: []string{bin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.OK {
+		t.Fatal("expected bin long-hex failure")
+	}
+	if strings.Contains(findingsText(res), fakeHex) {
+		t.Fatal("must not echo bin hex")
+	}
+	if !strings.Contains(res.AIPrompt, "fw.bin") {
+		t.Fatalf("ai_prompt should mention bin: %s", res.AIPrompt)
 	}
 }
 

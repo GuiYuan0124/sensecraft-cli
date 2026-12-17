@@ -100,23 +100,25 @@ Use stdout `deployment` in `app create` / `app update`, or skip this step and pa
 
 ### `app precheck`
 
-**Status: implemented.** Offline publish/upload self-check for a local Hub manifest (and optional firmware `.bin`). **No Access Key**, no network, no LLM. Does **not** validate `scene` against `app_scenarios_array` (that happens on `app create` / `app update` via cloud constants).
+**Status: implemented.** Offline publish/upload self-check for a local Hub manifest (and optional firmware `.bin`). **No Access Key**, no network, no LLM inside CLI. Does **not** validate `scene` against `app_scenarios_array` (that happens on `app create` / `app update` via cloud constants).
 
 | Flag | Required | Notes |
 |------|----------|-------|
 | `--manifest` | yes | Path to `codecraft-app.json` |
 | `--bin` | no | Firmware `.bin` to scan for embedded plaintext secrets (repeatable) |
 | `--apply-suggestions` | no | Write suggested `precheck_fields` into the flash-firmware config (declarations only; never secret values) |
+| `--emit-ai-prompt` | no | Print only the Chinese AI secret-leak self-check prompt (no rule-scan JSON; exit 0) |
 
-Rules: scan plaintext secret shapes; require secret-ish field names to be declared in `precheck_fields`; reject `secret: true` fields that set `default`. Never prints secret values. Does not patch binaries — rebuild without plaintext.
+**Two layers (APPLICA-10):** (1) **Rules** — known prefixes/assignments (`mgst_`, `sk-`, `api_key=`, amap/gaode/weather keys, ≥32 hex), secret-ish field names → `precheck_fields`, reject `secret: true` + `default`. (2) **`ai_prompt`** — every JSON result includes this; create-app Skill / Agent must follow it for config, firmware-embedded ASCII, source, and app copy. Rules alone are **not** a complete gate. Never prints secret values. Does not patch binaries — rebuild without plaintext.
 
 ```bash
 sensecraft-cli app precheck --manifest codecraft-app.json
 sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
 sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions
+sensecraft-cli app precheck --manifest codecraft-app.json --emit-ai-prompt
 ```
 
-Run before `file upload` / `app create` / `app update` / `app publish` when the sketch has flash config or secrets. Failures print JSON findings and exit non-zero.
+Run before `file upload` / `app create` / `app update` / `app publish` when the sketch has flash config or secrets. Rule failures print JSON findings and exit non-zero; still run the AI self-check from `ai_prompt` / `--emit-ai-prompt`.
 
 ### `app create` / `app update`
 

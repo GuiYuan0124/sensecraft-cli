@@ -164,14 +164,19 @@ QUANTITY_RE = re.compile(r"^[1-9][0-9]*$")
 # Shapes that must never appear in fields that get published. Matches
 # credential VALUES (known prefixes, key=value assignments), never the mere
 # words "token"/"password" — instructions about creating a token are legit.
+# 与 Go publish_precheck secretValueRE / longHexRE 对齐（规则快拦，不能单独当完整方案）。
 SECRET_VALUE_RE = re.compile(
     r"(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}"
-    r"|(?:access[_-]?key|password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,})",
+    r"|(?:access[_-]?key|password|passwd|secret|api[_-]?key|amap[_-]?key|gaode[_-]?key"
+    r"|weather[_-]?key|amap[_-]?web[_-]?key)\s*[:=]\s*\S{6,}"
+    r"|(?:^|[^A-Za-z0-9_])key\s*[:=]\s*[0-9a-f]{32}\b)",
     re.IGNORECASE,
 )
-LONG_HEX_RE = re.compile(r"\b[0-9a-f]{40,}\b")
+# ≥32 位连续 hex（高德 Web Key / MD5 形态）；短于 32 不拦，降低颜色值/短 hash 误报。
+LONG_HEX_RE = re.compile(r"\b[0-9a-f]{32,}\b", re.IGNORECASE)
 SECRET_FIELDS = {"access_key", "api_key", "password", "passwd", "secret",
-                 "device_key", "sdk_token", "access_token", "refresh_token"}
+                 "device_key", "sdk_token", "access_token", "refresh_token",
+                 "amap_key", "gaode_key", "weather_key", "amap_web_key"}
 INPUT_PLACEHOLDER_RE = re.compile(r"^(?:<[^>]+>|\$\{[^}]+\}|YOUR_[A-Z0-9_]+)$")
 # Keep these aligned with rawMarkdownPatterns in internal/service/app_doc.go.
 RAW_MARKDOWN_RE = re.compile(

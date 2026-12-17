@@ -767,31 +767,44 @@ Custom row: omit id; name, quantity, note, buy_url`,
 	return cmd
 }
 
-// newAppPrecheckCmd 发布/上传前离线自检：扫明文密钥、secret 禁 default，并建议 precheck_fields。
-// 不校验场景枚举、不调 LLM。场景 id 是否在 app_scenarios_array 里，由 app create/update 走云端常量。
+// newAppPrecheckCmd 发布/上传前离线自检：规则快拦 + 返回 AI 自检提示词。
+// 规则层拦已知形态（mgst_/sk-/api_key=/amap/≥32 hex 等）；完整覆盖依赖 Skill/Agent 按 ai_prompt 检查。
+// 不校验场景枚举、不在 CLI 内调 LLM。场景 id 由 app create/update 走云端常量。
 // 不需要 Access Key；默认不改文件，--apply-suggestions 只写入字段声明（无真实值）。
+// --emit-ai-prompt 只打印提示词正文（给 Agent 直接消费），不跑规则、不以 findings 失败退出。
 func newAppPrecheckCmd() *cobra.Command {
 	var (
-		manifest string
-		bins     []string
-		apply    bool
+		manifest     string
+		bins         []string
+		apply        bool
+		emitAIPrompt bool
 	)
 	cmd := &cobra.Command{
 		Use:   "precheck",
-		Short: "Publish precheck: plaintext secrets → precheck_fields (offline)",
+		Short: "Publish precheck: rule scan + AI secret-leak prompt (offline)",
 		Long: `Scan a local Hub manifest (and optional firmware .bin) before upload/publish.
 
-Rules only (wifi_password / api_key / secret-shaped values / secret-no-default).
-On hit: fails and suggests precheck_fields declarations (secret=true, no default).
+Layer 1 — rules (fast block): known prefixes/assignments (mgst_, sk-, api_key=,
+amap/gaode/weather keys, ≥32 hex), secret-ish field names → precheck_fields,
+secret fields must not set default. On hit: fails with JSON findings.
+Layer 2 — AIPrompt: every successful/failed JSON result includes ai_prompt for
+the create-app Skill / Agent. Rules alone are NOT a complete secret gate
+(APPLICA-10). Use --emit-ai-prompt to print only the prompt text.
+
 Never prints secret values. Does not patch binaries — recompile without plaintext.
-Does not validate scene ids. The catalog lives in cloud app_scenarios_array
-(sensecraft-cli model constants); app create/update checks it. No LLM inside CLI.
+Does not validate scene ids. No LLM inside CLI.
 
 Examples:
   sensecraft-cli app precheck --manifest codecraft-app.json
   sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
-  sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions`,
+  sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions
+  sensecraft-cli app precheck --manifest codecraft-app.json --emit-ai-prompt`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if emitAIPrompt {
+				// 只吐提示词：给 Agent 直接读，不混 JSON、不因规则命中非零退出。
+				fmt.Fprint(cmd.OutOrStdout(), service.SecretLeakAIPrompt(manifest, bins))
+				return nil
+			}
 			res, err := service.RunPublishPrecheck(service.PublishPrecheckOptions{
 				ManifestPath:     manifest,
 				BinPaths:         bins,
@@ -806,7 +819,7 @@ Examples:
 				return err
 			}
 			if !res.OK {
-				return fmt.Errorf("publish precheck failed (%d finding(s)); remove plaintext secrets and declare precheck_fields", len(res.Findings))
+				return fmt.Errorf("publish precheck failed (%d finding(s)); remove plaintext secrets, declare precheck_fields, then re-run AI secret self-check", len(res.Findings))
 			}
 			return nil
 		},
@@ -814,6 +827,7 @@ Examples:
 	cmd.Flags().StringVar(&manifest, "manifest", "", "Path to codecraft-app.json (required)")
 	cmd.Flags().StringArrayVar(&bins, "bin", nil, "Firmware .bin to scan for embedded plaintext secrets (repeatable)")
 	cmd.Flags().BoolVar(&apply, "apply-suggestions", false, "Write suggested precheck_fields into the manifest (no secret values)")
+	cmd.Flags().BoolVar(&emitAIPrompt, "emit-ai-prompt", false, "Print only the AI secret-leak self-check prompt (no rule scan JSON)")
 	_ = cmd.MarkFlagRequired("manifest")
 	return cmd
 }

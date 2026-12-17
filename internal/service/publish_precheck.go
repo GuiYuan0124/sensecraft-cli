@@ -31,25 +31,32 @@ type SuggestedPrecheckField struct {
 	Tooltip  string `json:"tooltip,omitempty"`
 }
 
-// PublishPrecheckResult 发布前密钥规则自检结果。不含场景枚举判断。
+// PublishPrecheckResult 发布前密钥自检结果。不含场景枚举判断。
+// RulesOnly 为本地规则快拦；完整覆盖依赖 AIPrompt（给 AI agent 的自检提示词）。
 type PublishPrecheckResult struct {
 	OK                   bool                     `json:"ok"`
 	Findings             []PrecheckFinding        `json:"findings"`
 	SuggestedPrecheck    []SuggestedPrecheckField `json:"suggested_precheck_fields"`
 	ExistingPrecheckKeys []string                 `json:"existing_precheck_keys,omitempty"`
+	// AIPrompt 密钥泄露自检提示词；规则扫描不能单独当作完整方案（APPLICA-10）。
+	AIPrompt string `json:"ai_prompt"`
 }
 
 // 常见密钥字段名（规则扫描）；命中后要求进 precheck_fields 且不得明文落盘。
+// 含高德/天气等常用命名，仍属「已知形态」快拦，不能替代 AI 自检。
 var secretFieldNameHints = []string{
 	"wifi_password", "wifi_passwd", "wifi_psk", "wlan_password",
 	"password", "passwd", "api_key", "apikey", "access_key", "secret",
 	"secret_key", "token", "auth_token", "device_key", "sdk_token",
+	"amap_key", "gaode_key", "weather_key", "amap_web_key",
 }
 
 // secretValueRE 对齐 validate_manifest.py：匹配凭证「值」形态，不因单纯出现 password 一词误报。
-var secretValueRE = regexp.MustCompile(`(?i)(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}|(?:access[_-]?key|password|passwd|secret|api[_-]?key)\s*[:=]\s*\S{6,})`)
+// 额外覆盖 amap/gaode/weather 赋值，以及 key=32位hex；仍无法覆盖全部密钥形态。
+var secretValueRE = regexp.MustCompile(`(?i)(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}|(?:access[_-]?key|password|passwd|secret|api[_-]?key|amap[_-]?key|gaode[_-]?key|weather[_-]?key|amap[_-]?web[_-]?key)\s*[:=]\s*\S{6,}|(?:^|[^A-Za-z0-9_])key\s*[:=]\s*[0-9a-f]{32}\b)`)
 
-var longHexRE = regexp.MustCompile(`(?i)\b[0-9a-f]{40,}\b`)
+// longHexRE：≥32 位连续 hex（高德 Web Key / MD5 形态）。短于 32 不拦，降低颜色值/短 hash 误报。
+var longHexRE = regexp.MustCompile(`(?i)\b[0-9a-f]{32,}\b`)
 
 // PublishPrecheckOptions 自检选项。
 type PublishPrecheckOptions struct {
@@ -59,12 +66,12 @@ type PublishPrecheckOptions struct {
 	ApplySuggestions bool
 }
 
-// RunPublishPrecheck 对本地 manifest（及可选固件 bin）做发布前密钥规则自检。
+// RunPublishPrecheck 对本地 manifest（及可选固件 bin）做发布前密钥自检。
 //
-// 只扫明文密钥形态、密钥字段名，以及 precheck_fields 里 secret 不得带 default，
-// 并可给出不含真实值的 precheck_fields 建议。场景 id 是否合法不在这里判断：
-// 枚举唯一源是云端 app_scenarios_array，写入路径走 validateAppSceneID。
-// 本地写死「当前 Hub 为 1–7」会在后端增删场景后，让未升级的 CLI 误判合法 id。
+// 两层：
+// 1) 规则快拦：已知前缀/赋值/长 hex、字段名提示、secret 禁 default；
+// 2) 始终返回 AIPrompt，由 create-app Skill / Agent 结合配置、固件嵌明文、源码、应用文案做完整判断。
+// 规则层不能单独当作「全面拦截」。场景 id 是否合法不在这里判断。
 //
 // 参数 opts.ManifestPath 必填；BinPaths 可选。ApplySuggestions 为 true 时把建议声明写回 manifest，不写密钥值。
 // 读文件或 JSON 非法时返回 error；规则命中时 error 为空且 Result.OK 为 false。
@@ -88,6 +95,7 @@ func RunPublishPrecheck(opts PublishPrecheckOptions) (*PublishPrecheckResult, er
 		OK:                true,
 		Findings:          nil,
 		SuggestedPrecheck: nil,
+		AIPrompt:          SecretLeakAIPrompt(path, opts.BinPaths),
 	}
 
 	existingKeys, existingFields := collectExistingPrecheck(root)
@@ -174,12 +182,17 @@ func collectExistingPrecheck(root map[string]any) ([]string, []map[string]any) {
 	return keys, fields
 }
 
+// textLooksLikeSecret 判断文本是否含疑似明文密钥形态；不返回命中原文。
+func textLooksLikeSecret(text string) bool {
+	return secretValueRE.MatchString(text) || longHexRE.MatchString(text)
+}
+
 func scanTextSecrets(text, location string, result *PublishPrecheckResult) {
-	if secretValueRE.MatchString(text) || longHexRE.MatchString(text) {
+	if textLooksLikeSecret(text) {
 		result.Findings = append(result.Findings, PrecheckFinding{
 			Severity: "error",
 			Code:     "plaintext_secret",
-			Message:  "检测到疑似明文密钥/密码形态；请从发布物移除明文，并在 precheck_fields 声明参数（secret=true，不要写 default）",
+			Message:  "检测到疑似明文密钥/密码形态；请从发布物移除明文，并在烧录参数 precheck_fields 中登记为安装时由用户填写（secret=true，不要写 default）",
 			Location: location,
 		})
 		result.OK = false
@@ -282,7 +295,8 @@ func scanBinSecrets(binPath string, result *PublishPrecheckResult) {
 		}
 	}
 	text := printable.String()
-	if secretValueRE.MatchString(text) {
+	// 与 manifest 共用规则（含 ≥32 hex），避免固件漏拦高德类裸 key。
+	if textLooksLikeSecret(text) {
 		result.Findings = append(result.Findings, PrecheckFinding{
 			Severity: "error",
 			Code:     "bin_plaintext_secret",
