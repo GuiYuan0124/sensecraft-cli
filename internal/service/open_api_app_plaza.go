@@ -86,12 +86,20 @@ func (s AppService) ongoingActivities() ([]ongoingActivity, error) {
 		}
 		return nil, err
 	}
-	return normalizeActivityListPayload(data)
+	items, err := normalizeActivityListPayload(data)
+	if err != nil {
+		return nil, err
+	}
+	// 服务端 list 现在返回全部已发布活动。CLI 参赛入口只保留进行中，
+	// 避免未开始/已结束仍出现在 activity list，或 --activity-id 预检放行后被 25000 拒绝。
+	return filterJoinableActivities(items, time.Now().Unix()), nil
 }
 
 func sandboxOngoingActivities() []ongoingActivity {
-	start := int64(1792339200)
-	end := int64(1795190399)
+	// 沙箱活动窗口跟着当前时间走，避免写死日期过期后 activity list 被滤空。
+	now := time.Now().Unix()
+	start := now - 24*60*60
+	end := now + 30*24*60*60
 	return []ongoingActivity{{
 		ActivityID: 1,
 		Name:       "Muse Gadget",
@@ -100,6 +108,34 @@ func sandboxOngoingActivities() []ongoingActivity {
 		StartTime:  &start,
 		EndTime:    &end,
 	}}
+}
+
+// activityJoinable 判断活动此刻是否可参赛。
+// 与服务端 isJoinableActivity 对齐：必须有开始/结束时间，且 start <= now <= end。
+func activityJoinable(start, end *int64, now int64) bool {
+	if start == nil || end == nil {
+		return false
+	}
+	s := unixSeconds(*start)
+	e := unixSeconds(*end)
+	return s <= now && e >= now
+}
+
+func unixSeconds(n int64) int64 {
+	if n > 1e12 {
+		return n / 1000
+	}
+	return n
+}
+
+func filterJoinableActivities(items []ongoingActivity, now int64) []ongoingActivity {
+	out := make([]ongoingActivity, 0, len(items))
+	for _, it := range items {
+		if activityJoinable(it.StartTime, it.EndTime, now) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 func normalizeActivityListPayload(data json.RawMessage) ([]ongoingActivity, error) {
@@ -198,9 +234,9 @@ func flexibleInt64(v any) (int64, bool) {
 	return 0, false
 }
 
-// rejectInactiveActivity stops update_app when the activity is not in the
-// ongoing list. A failed list request is ignored so the server can still
-// answer with 25000; an empty successful list is a rejection.
+// rejectInactiveActivity stops update_app when the activity is not joinable now.
+// A failed list request is ignored so the server can still answer with 25000;
+// an empty successful list is a rejection.
 func (s AppService) rejectInactiveActivity(id int64) error {
 	items, err := s.ongoingActivities()
 	if err != nil {

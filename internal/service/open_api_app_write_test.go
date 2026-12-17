@@ -10,8 +10,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"sensecraft-cloud-terminal/internal/app"
 	"sensecraft-cloud-terminal/internal/client"
@@ -898,7 +900,11 @@ func TestUpdateAppActivityFlagOnly(t *testing.T) {
 		case enum.AIApiPathActivityList:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"list": []any{map[string]any{"activity_id": "12", "name": "Open"}}},
+				"data": map[string]any{"list": []any{map[string]any{
+					"activity_id": "12", "name": "Open",
+					"start_time": strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10),
+					"end_time":   strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10),
+				}}},
 			})
 		case enum.AIApiPathAppUpdate:
 			rawBody, _ = io.ReadAll(r.Body)
@@ -972,7 +978,18 @@ func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
 		case enum.AIApiPathActivityList:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"list": []any{map[string]any{"activity_id": "3", "name": "Open", "tag_ids": []any{"1"}}}},
+				"data": map[string]any{"list": []any{
+					map[string]any{
+						"activity_id": "3", "name": "Open", "tag_ids": []any{"1"},
+						"start_time": strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10),
+						"end_time":   strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10),
+					},
+					map[string]any{
+						"activity_id": "9", "name": "Ended",
+						"start_time": strconv.FormatInt(time.Now().Add(-48*time.Hour).Unix(), 10),
+						"end_time":   strconv.FormatInt(time.Now().Add(-24*time.Hour).Unix(), 10),
+					},
+				}},
 			})
 		case enum.AIApiPathAppUpdate:
 			updateCalls++

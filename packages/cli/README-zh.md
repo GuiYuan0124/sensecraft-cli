@@ -452,7 +452,7 @@ sensecraft-cli data chart --eui 0123456789ABCDEF --interval 60 --time-start 1700
 
 `file upload --name <文件名>` 是发给服务器的文件名。下载时用的是返回的 `file_url` 里的对象名。上传时指定的名字不一定就是这个下载名。
 
-`app activity list` 返回当前还在举办的全部活动，`count` 等于 `list` 的条数。
+`app activity list` 返回当前可参赛的活动，`count` 等于 `list` 的条数。服务端 list 会带上未开始和已结束的已发布活动，CLI 会按开始/结束时间再过滤一次。
 
 ## 进阶
 

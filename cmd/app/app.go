@@ -122,10 +122,11 @@ func newAppActivityListCmd() *cobra.Command {
 	var sandbox bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List every activity currently being held",
+		Short: "List every activity that is joinable now",
 		Long: `GET /openapi/activity/list. No Access Key.
 
-The server returns every activity currently being held. This command does not filter that set again.
+The server returns every published activity. This command keeps only activities
+that are joinable now: start_time <= current time <= end_time.
 start_time and end_time are converted to UTC, for example 2026-10-18T16:00:00Z.
 
 { "count": N, "list": [ { activity_id, name, guide_url, start_time, end_time } ] }
@@ -401,7 +402,7 @@ Rejects user JSON be_public=1 / privacy=1.
 --activity-id joins an activity (positive integer, sent as a JSON number).
 Omit it, or pass an empty value, to leave existing activity tags unchanged.
 If a successful activity list does not include the id, update_app is not sent.
-That check uses the server list of activities that have not ended.
+That check keeps only activities that are joinable now.
 When --activity-id is set and the JSON omits allow_clone, CLI sets allow_clone
 to 1 unless the sketch is already 1.
 --cancel-activity-id leaves an activity (positive integer, sent as a JSON number).

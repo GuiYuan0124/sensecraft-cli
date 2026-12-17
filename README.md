@@ -457,7 +457,7 @@ For an app never published, `app view --id <id>` returns only its name. Read the
 
 `file upload --name <file-name>` is the name sent to the server. The filename used to download the file is the object name in the returned `file_url`. A name specified for the upload is not necessarily that download name.
 
-`app activity list` returns every activity currently being held, with `count` equal to the number of rows in `list`.
+`app activity list` returns every activity that is joinable now, with `count` equal to the number of rows in `list`.
 
 ## Advanced
 
