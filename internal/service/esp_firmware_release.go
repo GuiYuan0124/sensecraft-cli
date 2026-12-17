@@ -263,7 +263,14 @@ func BuildFlashFirmwareBlockFromRelease(release *EspFirmwareRelease, deviceID, f
 	if firmwareURL != "" {
 		cfg["firmware_url"] = firmwareURL
 	}
+	// 有参数字段的固件必须带写参声明，否则 Hub 烧完只会写固件、设备停在等待配置。
+	if len(precheck) > 0 && release.Manifest.PostFlashConfig == nil {
+		return nil, fmt.Errorf("release manifest missing post_flash_config while precheck_fields is not empty")
+	}
 	if release.Manifest.PostFlashConfig != nil {
+		if err := validatePostFlashConfig("release.manifest", release.Manifest.PostFlashConfig); err != nil {
+			return nil, err
+		}
 		cfg["post_flash_config"] = cloneAnyMap(release.Manifest.PostFlashConfig)
 	}
 	// Watcher-style boards never erase-all; factory 0x0 merge on Sticky/Indicator may force full_flash when Muse off — leave false for generic ESP release unless SKU policy says otherwise.
