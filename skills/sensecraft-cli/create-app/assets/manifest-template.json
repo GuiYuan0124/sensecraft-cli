@@ -13,7 +13,7 @@
     "scene": "",
     "license": "",
     "author": "",
-    "allow_clone": null,
+    "allow_clone": 0,
     "allow_commerce": null,
     "allow_remix": null,
     "source_repo_url": null,
