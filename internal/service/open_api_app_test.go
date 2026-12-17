@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"sensecraft-cloud-terminal/internal/app"
 	"sensecraft-cloud-terminal/internal/client"
@@ -186,8 +188,13 @@ func TestListActivitiesPrintsCurrentWindow(t *testing.T) {
 	if item["guide_url"] != "https://codecraft.seeed.cc/hub/application?tab=public" {
 		t.Fatalf("guide=%v", item["guide_url"])
 	}
-	if item["start_time"] != "2026-10-18T16:00:00Z" || item["end_time"] != "2026-11-20T15:59:59Z" {
-		t.Fatalf("dates=%v %v", item["start_time"], item["end_time"])
+	startText, _ := item["start_time"].(string)
+	endText, _ := item["end_time"].(string)
+	start, errStart := time.Parse(time.RFC3339, startText)
+	end, errEnd := time.Parse(time.RFC3339, endText)
+	now := time.Now().UTC()
+	if errStart != nil || errEnd != nil || start.After(now) || end.Before(now) {
+		t.Fatalf("sandbox activity must be joinable now, dates=%v %v", item["start_time"], item["end_time"])
 	}
 	if _, ok := item["tag_ids"]; ok {
 		t.Fatalf("tag_ids must not be shown: %#v", item)
@@ -237,11 +244,15 @@ func TestListPublicActivitiesOmitsKey(t *testing.T) {
 			"data": map[string]any{"list": []any{
 				map[string]any{
 					"activity_id": "1", "name": "Now", "guide_url": "https://example.com/now",
-					"tag_ids": []any{"1"}, "start_time": "1792339200", "end_time": "1795190399",
+					"tag_ids": []any{"1"}, "start_time": ongoingStartUnix(), "end_time": ongoingEndUnix(),
 				},
 				map[string]any{
 					"activity_id": "2", "name": "Later",
-					"start_time": "1795190400", "end_time": "1796000000",
+					"start_time": futureStartUnix(), "end_time": futureEndUnix(),
+				},
+				map[string]any{
+					"activity_id": "3", "name": "Past",
+					"start_time": pastStartUnix(), "end_time": pastEndUnix(),
 				},
 			}},
 		})
@@ -264,12 +275,37 @@ func TestListPublicActivitiesOmitsKey(t *testing.T) {
 	if err := json.Unmarshal(raw, &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.List) != 2 || body.List[0]["name"] != "Now" || body.List[1]["name"] != "Later" {
-		t.Fatalf("list=%s", raw)
+	if len(body.List) != 1 || body.List[0]["name"] != "Now" {
+		t.Fatalf("only joinable activities should remain, list=%s", raw)
 	}
-	if body.List[0]["start_time"] != "2026-10-18T16:00:00Z" || body.List[1]["start_time"] != "2026-11-20T16:00:00Z" {
-		t.Fatalf("list=%s", raw)
-	}
+}
+
+func ongoingStartUnix() string {
+	return strconvUnix(time.Now().Add(-time.Hour).Unix())
+}
+
+func ongoingEndUnix() string {
+	return strconvUnix(time.Now().Add(time.Hour).Unix())
+}
+
+func futureStartUnix() string {
+	return strconvUnix(time.Now().Add(24 * time.Hour).Unix())
+}
+
+func futureEndUnix() string {
+	return strconvUnix(time.Now().Add(48 * time.Hour).Unix())
+}
+
+func pastStartUnix() string {
+	return strconvUnix(time.Now().Add(-48 * time.Hour).Unix())
+}
+
+func pastEndUnix() string {
+	return strconvUnix(time.Now().Add(-24 * time.Hour).Unix())
+}
+
+func strconvUnix(n int64) string {
+	return strconv.FormatInt(n, 10)
 }
 
 func TestCloneNameAndRefuse(t *testing.T) {
@@ -318,6 +354,25 @@ func TestWithdrawRequiresReview(t *testing.T) {
 	}
 	if m["app_id"] != "review-app" || m["be_public"] != float64(0) {
 		t.Fatalf("got %#v", m)
+	}
+}
+
+func TestFilterJoinableActivitiesKeepsCurrentWindow(t *testing.T) {
+	now := time.Now().Unix()
+	startNow := now - 60
+	endNow := now + 60
+	futureStart := now + 3600
+	futureEnd := now + 7200
+	pastStart := now - 7200
+	pastEnd := now - 3600
+	got := filterJoinableActivities([]ongoingActivity{
+		{ActivityID: 1, Name: "Now", StartTime: &startNow, EndTime: &endNow},
+		{ActivityID: 2, Name: "Later", StartTime: &futureStart, EndTime: &futureEnd},
+		{ActivityID: 3, Name: "Past", StartTime: &pastStart, EndTime: &pastEnd},
+		{ActivityID: 4, Name: "No times"},
+	}, now)
+	if len(got) != 1 || got[0].ActivityID != 1 {
+		t.Fatalf("got=%#v", got)
 	}
 }
 

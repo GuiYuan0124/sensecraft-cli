@@ -240,7 +240,7 @@ Base: `{host}/openapi` with HTTP Basic (`key_id`:`access_key`).
 | Action  | Method | Path                                                             |
 | ------- | ------ | ---------------------------------------------------------------- |
 | List    | GET    | `/flow/app/v2/list_app` (`be_public`, `order_type` `1`/`2`/`3`, `priority_activity_id`) |
-| Activities | GET | `/activity/list` (no `time`; server default is now, every activity currently being held) |
+| Activities | GET | `/activity/list` (no `time`; server returns published activities, CLI keeps those joinable now) |
 | View    | GET    | `/flow/app/v3/view_app`                                          |
 | Create  | POST   | `/flow/app/v3/create_app`                                        |
 | Update  | POST   | `/flow/app/v3/update_app`                                        |
