@@ -59,7 +59,7 @@ Do **not** confuse these with `is_sketch` from the API (`1` means a draft differ
 | `app list` / `app view` / `app fields` / `app blocks` / `app activity list` | **Implemented**. CodeCraft Hub hot list is `--public --sort popular` |
 | `app doc compile` | **Implemented**. Markdown → editor `deployment.blocks`. No auth, no network. `app create --from-md` / `app update --from-md` compile then write. `--from-json` fills video, file-link, and image HTML, and rejects raw Markdown in text-block `content` |
 | `app create` / `update` / `publish` / `unpublish` / `withdraw` / `delete` | **Implemented** (L2 = `--yes`; publish also `--agree-declaration`; **`create` never needs `--yes`**, even with full `--from-json`). `withdraw` is review-only (`be_public=2`); `unpublish` is for an already public app |
-| `app precheck` | **Implemented** (offline; no Access Key). Scan plaintext secrets → `precheck_fields`; does not validate scene catalog |
+| `app precheck` | **Implemented** (offline; no Access Key). Scan plaintext secrets → `precheck_fields`; returns `ai_prompt`; optional `--emit-ai-prompt`; does not validate scene catalog |
 | `app clone` | **Implemented** (L2 = `--yes`) |
 | Firmware helpers | `firmware advise` / `firmware import-release` — see [firmware-commands.md](firmware-commands.md) |
 | Cover / attachment upload                                              | `file upload --path <img> --type 1 --app-id <id> --yes` (prepends cover, **5 MB**). Unlinked: `file upload --type 1 --for-app` when building a new app payload.                        |

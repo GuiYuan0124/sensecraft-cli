@@ -100,20 +100,22 @@ Use stdout `deployment` in `app create` / `app update`, or skip this step and pa
 
 ### `app precheck`
 
-**Status: implemented.** Offline publish/upload self-check for a local Hub manifest (and optional firmware `.bin`). **No Access Key**, no network, no LLM. Does **not** validate `scene` against `app_scenarios_array` (that happens on `app create` / `app update` via cloud constants).
+**Status: implemented.** Offline publish/upload self-check for a local Hub manifest (and optional firmware `.bin`). **No Access Key**, no network, no LLM inside CLI. Does **not** validate `scene` against `app_scenarios_array` (that happens on `app create` / `app update` via cloud constants).
 
 | Flag | Required | Notes |
 |------|----------|-------|
 | `--manifest` | yes | Path to `codecraft-app.json` |
 | `--bin` | no | Firmware `.bin` to scan for embedded plaintext secrets (repeatable) |
 | `--apply-suggestions` | no | Write suggested `precheck_fields` into the flash-firmware config (declarations only; never secret values) |
+| `--emit-ai-prompt` | no | Print only the AI secret self-check prompt (no rule-scan JSON) |
 
-Rules: scan plaintext secret shapes; require secret-ish field names to be declared in `precheck_fields`; reject `secret: true` fields that set `default`. Never prints secret values. Does not patch binaries — rebuild without plaintext.
+Rules: scan known plaintext secret shapes; require secret-ish field names in `precheck_fields`; reject `secret: true` fields that set `default`. JSON results also include `ai_prompt` for Agent follow-up (rules alone are incomplete). Never prints secret values. Does not patch binaries — rebuild without plaintext.
 
 ```bash
 sensecraft-cli app precheck --manifest codecraft-app.json
 sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
 sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions
+sensecraft-cli app precheck --manifest codecraft-app.json --emit-ai-prompt
 ```
 
 Run before `file upload` / `app create` / `app update` / `app publish` when the sketch has flash config or secrets. Failures print JSON findings and exit non-zero.
