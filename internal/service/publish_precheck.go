@@ -32,13 +32,12 @@ type SuggestedPrecheckField struct {
 }
 
 // PublishPrecheckResult 发布前密钥自检结果。不含场景枚举判断。
-// RulesOnly 为本地规则快拦；完整覆盖依赖 AIPrompt（给 AI agent 的自检提示词）。
 type PublishPrecheckResult struct {
 	OK                   bool                     `json:"ok"`
 	Findings             []PrecheckFinding        `json:"findings"`
 	SuggestedPrecheck    []SuggestedPrecheckField `json:"suggested_precheck_fields"`
 	ExistingPrecheckKeys []string                 `json:"existing_precheck_keys,omitempty"`
-	// AIPrompt 密钥泄露自检提示词；规则扫描不能单独当作完整方案（APPLICA-10）。
+	// AIPrompt 给 Agent 的密钥自检提示词；规则扫描不能单独当作完整方案。
 	AIPrompt string `json:"ai_prompt"`
 }
 
@@ -67,11 +66,8 @@ type PublishPrecheckOptions struct {
 }
 
 // RunPublishPrecheck 对本地 manifest（及可选固件 bin）做发布前密钥自检。
-//
-// 两层：
-// 1) 规则快拦：已知前缀/赋值/长 hex、字段名提示、secret 禁 default；
-// 2) 始终返回 AIPrompt，由 create-app Skill / Agent 结合配置、固件嵌明文、源码、应用文案做完整判断。
-// 规则层不能单独当作「全面拦截」。场景 id 是否合法不在这里判断。
+// 规则扫描已知前缀/赋值/长 hex、字段名提示、secret 禁 default；并始终返回 AIPrompt
+// 供 Skill/Agent 结合配置、固件嵌明文、源码、应用文案做完整判断。场景 id 不在这里校验。
 //
 // 参数 opts.ManifestPath 必填；BinPaths 可选。ApplySuggestions 为 true 时把建议声明写回 manifest，不写密钥值。
 // 读文件或 JSON 非法时返回 error；规则命中时 error 为空且 Result.OK 为 false。

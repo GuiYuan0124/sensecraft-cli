@@ -164,7 +164,7 @@ QUANTITY_RE = re.compile(r"^[1-9][0-9]*$")
 # Shapes that must never appear in fields that get published. Matches
 # credential VALUES (known prefixes, key=value assignments), never the mere
 # words "token"/"password" — instructions about creating a token are legit.
-# 与 Go publish_precheck secretValueRE / longHexRE 对齐（规则快拦，不能单独当完整方案）。
+# Keep aligned with Go publish_precheck secretValueRE / longHexRE.
 SECRET_VALUE_RE = re.compile(
     r"(mgst_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{8,}|bearer\s+[A-Za-z0-9._-]{8,}"
     r"|(?:access[_-]?key|password|passwd|secret|api[_-]?key|amap[_-]?key|gaode[_-]?key"

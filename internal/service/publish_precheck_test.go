@@ -53,7 +53,7 @@ func TestRunPublishPrecheckDetectsPlaintextAndSuggestsWiFi(t *testing.T) {
 	if len(res.SuggestedPrecheck) == 0 {
 		t.Fatalf("expected wifi/precheck suggestions, got none")
 	}
-	// 规则层命中时仍必须带 AI 自检提示词（APPLICA-10：规则不能单独当完整方案）
+	// 规则命中时仍必须带 AI 自检提示词
 	if strings.TrimSpace(res.AIPrompt) == "" {
 		t.Fatal("expected non-empty ai_prompt even when rules fail")
 	}

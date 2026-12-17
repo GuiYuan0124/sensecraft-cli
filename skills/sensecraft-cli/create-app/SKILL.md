@@ -130,11 +130,9 @@ Read [content-review.md](references/content-review.md) before drafting copy and 
 python3 <this-skill-dir>/assets/validate_manifest.py <manifest> --scene-ids <comma-separated-ids-from-model-constants>
 sensecraft-cli app precheck --manifest <manifest>
 # optional: --bin <firmware.bin>   # optional: --apply-suggestions
-# AI 自检提示词（规则快拦不够时必做）：
-sensecraft-cli app precheck --manifest <manifest> --emit-ai-prompt
 ```
 
-Fix format violations and precheck findings before any upload or app write. The Python validator checks shape (including `precheck_fields`); `app precheck` Layer 1 is a **rule fast-block** only (known prefixes / assignments / ≥32 hex). **You must also run the Layer 2 AI self-check**: read `ai_prompt` from the precheck JSON (or `--emit-ai-prompt`), then inspect config, firmware-embedded ASCII, source/config files, and app copy for hardcoded secrets—including Amap/weather bare keys that rules may miss. Do not upload or publish until both layers pass. Neither proves factual accuracy, catalog identity, tool compatibility, or deployability. Review warnings: planned uploads may remain pending until the next stage; missing deployment artifacts/configs remain blockers to a deployable result.
+Fix format violations and precheck findings before any upload or app write. The Python validator checks shape (including `precheck_fields`). `app precheck` rule scan only catches known secret shapes; also follow the returned `ai_prompt` (or `app precheck --emit-ai-prompt`) to inspect config, firmware-embedded plaintext, source/config files, and app copy for hardcoded secrets before upload. Neither proves factual accuracy, catalog identity, tool compatibility, or deployability. Review warnings: planned uploads may remain pending until the next stage; missing deployment artifacts/configs remain blockers to a deployable result.
 
 Update the review notes with corrections, evidence, remaining gaps, and readiness. Show the user the final name/excerpt, permission choices, activity name/ID and rationale or reason for no activity, ordered deployment actions and tools, BOM including custom/unverified status, selected assets, manifest path, and whether required deployment inputs are complete. Link the local manifest and review for full inspection. If all decisions are settled and creation is authorized, proceed without demanding another confirmation. An upload of a knowingly incomplete draft needs the user's choice of that outcome.
 
