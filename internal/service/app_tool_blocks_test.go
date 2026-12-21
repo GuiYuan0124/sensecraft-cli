@@ -618,6 +618,130 @@ func TestFlashFirmwareIndicatorAliasAllowsMuse(t *testing.T) {
 	}
 }
 
+// museWatcherBlock 构造一个开启 Muse 的 Watcher 烧录块，precheck 由各用例按需设置。
+func museWatcherBlock() map[string]any {
+	return map[string]any{
+		"id": "flash_muse", "type": "flash-firmware",
+		"config": map[string]any{
+			"device_id": "113991315", "flash_mode": "bin",
+			"firmware_url": "https://example.invalid/muse-gadget.bin", "firmware_name": "muse-gadget.bin",
+			"firmware_size": "1234567", "muse_gadget": true, "full_flash": false,
+		},
+	}
+}
+
+// findPrecheckField 按 key 取出 precheck 字段，并返回同 key 出现的次数（用于检查不重复注入）。
+func findPrecheckField(t *testing.T, cfg map[string]any, key string) (map[string]any, int) {
+	t.Helper()
+	fields, ok := cfg["precheck_fields"].([]any)
+	if !ok {
+		t.Fatalf("precheck_fields should be an array, got %T", cfg["precheck_fields"])
+	}
+	var hit map[string]any
+	count := 0
+	for _, item := range fields {
+		f, _ := item.(map[string]any)
+		if stringFromMap(f, "key") == key {
+			hit = f
+			count++
+		}
+	}
+	return hit, count
+}
+
+// 缺陷场景：AI 上传 Muse 应用时没声明 sdk_token，Hub 识别不到参数，用户无法填写 token。
+func TestFlashFirmwareMuseAddsSdkTokenDeclaration(t *testing.T) {
+	block := museWatcherBlock()
+	if err := ValidateDeploymentBlocks(toolBlockBody(block)); err != nil {
+		t.Fatalf("Muse block without precheck should be completed, got: %v", err)
+	}
+	cfg := block["config"].(map[string]any)
+	field, count := findPrecheckField(t, cfg, "sdk_token")
+	if count != 1 {
+		t.Fatalf("sdk_token should be declared exactly once, got %d", count)
+	}
+	if field["secret"] != true || field["required"] != true || field["type"] != "string" {
+		t.Fatalf("sdk_token must be a required secret string, got %#v", field)
+	}
+	if _, hasDefault := field["default"]; hasDefault {
+		t.Fatal("sdk_token must never carry a default value")
+	}
+	// 字段口径与后端存量迁移一致，新旧 Muse 应用的弹窗表现才一致。
+	if field["name"] != "Muse Gadget SDK token" || field["max_bytes"] != 64 {
+		t.Fatalf("sdk_token field should match the Hub doc (name/max_bytes), got %#v", field)
+	}
+	// CLI 不能替固件编造写参协议：没声明就保持没有，Hub 前端会走旧的 >sdk_token= 写入。
+	if _, present := cfg["post_flash_config"]; present {
+		t.Fatalf("CLI must not invent post_flash_config for Muse, got %#v", cfg["post_flash_config"])
+	}
+
+	// 再跑一次（如 app update）不能重复注入。
+	if err := ValidateDeploymentBlocks(toolBlockBody(block)); err != nil {
+		t.Fatal(err)
+	}
+	if _, count := findPrecheckField(t, cfg, "sdk_token"); count != 1 {
+		t.Fatalf("second normalization duplicated sdk_token: %d", count)
+	}
+}
+
+// 作者已有声明：保留其它字段与已有写参声明，只把 sdk_token 纠正为必填密钥。
+func TestFlashFirmwareMuseKeepsExistingDeclarations(t *testing.T) {
+	block := museWatcherBlock()
+	cfg := block["config"].(map[string]any)
+	customPFC := map[string]any{"protocol": "serial-json-v1", "app_id": "muse-gadget", "schema_version": 2, "baud_rate": 115200}
+	cfg["post_flash_config"] = customPFC
+	cfg["precheck_fields"] = []any{
+		map[string]any{"key": "sdk_token", "name": "token", "type": "string", "required": false},
+		map[string]any{"key": "city", "name": "City", "type": "string", "required": true},
+	}
+	if err := ValidateDeploymentBlocks(toolBlockBody(block)); err != nil {
+		t.Fatal(err)
+	}
+	field, count := findPrecheckField(t, cfg, "sdk_token")
+	if count != 1 || field["required"] != true || field["secret"] != true || field["name"] != "token" {
+		t.Fatalf("existing sdk_token should be kept and corrected, got count=%d %#v", count, field)
+	}
+	if _, count := findPrecheckField(t, cfg, "city"); count != 1 {
+		t.Fatal("other precheck fields must be preserved")
+	}
+	if cfg["post_flash_config"].(map[string]any)["schema_version"] != 2 {
+		t.Fatal("existing post_flash_config must not be overwritten")
+	}
+}
+
+// 明文 token 不能被悄悄删掉，必须报错让作者处理。
+func TestFlashFirmwareMuseRejectsSdkTokenDefault(t *testing.T) {
+	block := museWatcherBlock()
+	cfg := block["config"].(map[string]any)
+	cfg["precheck_fields"] = []any{
+		map[string]any{"key": "sdk_token", "name": "token", "type": "string", "default": "placeholder"},
+	}
+	err := ValidateDeploymentBlocks(toolBlockBody(block))
+	if err == nil || !strings.Contains(err.Error(), "must not set default") {
+		t.Fatalf("sdk_token with default should be rejected, got: %v", err)
+	}
+}
+
+// 非 Muse 固件（即便是 Muse 可用的板子）不应被注入 token 参数。
+func TestFlashFirmwareNonMuseDoesNotAddSdkToken(t *testing.T) {
+	block := watcherFlashBlock()
+	cfg := block["config"].(map[string]any)
+	cfg["muse_gadget"] = false
+	cfg["firmware_url"] = "https://example.invalid/merged-binary.bin"
+	cfg["firmware_name"] = "merged-binary.bin"
+	if err := ValidateDeploymentBlocks(toolBlockBody(block)); err != nil {
+		t.Fatal(err)
+	}
+	if raw, present := cfg["precheck_fields"]; present {
+		if _, count := findPrecheckField(t, cfg, "sdk_token"); count != 0 {
+			t.Fatalf("non-Muse block should not get sdk_token, got %#v", raw)
+		}
+	}
+	if _, present := cfg["post_flash_config"]; present {
+		t.Fatal("non-Muse block should not get a Muse post_flash_config")
+	}
+}
+
 func TestOtherToolConfigRepresentations(t *testing.T) {
 	for _, flow := range []any{map[string]any{"nodes": []any{}}, []any{map[string]any{"id": "node-1"}}} {
 		block := map[string]any{"id": "flow", "type": "node-red", "config": map[string]any{"flow_data": flow}}
@@ -669,6 +793,7 @@ func TestMalformedToolRejectedBeforeCreateOrUpdateWrites(t *testing.T) {
 }
 
 func TestCreateAndUpdatePersistRendererReadableConfig(t *testing.T) {
+	stubFirmwareFetcher(t, []byte("clean firmware"), nil)
 	var writes []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data := map[string]any{"app_id": "12345", "be_public": 0}
@@ -683,10 +808,21 @@ func TestCreateAndUpdatePersistRendererReadableConfig(t *testing.T) {
 	}))
 	defer srv.Close()
 	s := appServiceForTest(t, srv)
+	// 已带完整 Muse 声明的配置应原样落库；缺声明时的自动补齐另见 TestFlashFirmwareMuseAddsSdkTokenDeclaration。
+	// 数字用 float64，与 JSON 往返后的类型一致，DeepEqual 才有意义。
+	flash := watcherFlashBlock()
+	flashCfg := flash["config"].(map[string]any)
+	flashCfg["precheck_fields"] = []any{map[string]any{
+		"key": "sdk_token", "name": "Muse Gadget SDK token", "type": "string", "secret": true, "required": true,
+	}}
+	// 作者/固件自带的 post_flash_config 必须原样保留（CLI 只是不再自己编一个）。
+	flashCfg["post_flash_config"] = map[string]any{
+		"protocol": "serial-json-v1", "app_id": "muse-gadget", "schema_version": float64(1), "baud_rate": float64(115200),
+	}
 	blocks := []any{
 		map[string]any{"id": "intro", "type": "paragraph", "content": "Connect the Watcher."},
 		map[string]any{"id": "step", "type": "step", "title": "Flash firmware", "content": "Flash firmware"},
-		watcherFlashBlock(),
+		flash,
 	}
 	body := map[string]any{"deployment": map[string]any{"blocks": blocks}}
 	path := filepath.Join(t.TempDir(), "payload.json")
@@ -722,6 +858,50 @@ func TestCreateAndUpdatePersistRendererReadableConfig(t *testing.T) {
 		}
 		if _, flat := flash["firmware_url"]; flat {
 			t.Fatal("posted flat firmware fields")
+		}
+	}
+}
+
+// 端到端复现缺陷：AI 生成的 Muse 上传清单漏了 sdk_token，create/update 发给平台的请求体必须带上声明，
+// 否则 Hub 识别不到 token 参数，烧录弹窗没有输入框。
+func TestCreateAndUpdateSendMuseSdkTokenDeclaration(t *testing.T) {
+	stubFirmwareFetcher(t, []byte("clean firmware"), nil)
+	var writes []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == enum.AIApiPathAppUpdate {
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			writes = append(writes, body)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"app_id": "12345", "be_public": 0}})
+	}))
+	defer srv.Close()
+	s := appServiceForTest(t, srv)
+	body := map[string]any{"app_name": "Muse Watcher", "deployment": map[string]any{"blocks": []any{museWatcherBlock()}}}
+	path := filepath.Join(t.TempDir(), "payload.json")
+	encoded, _ := json.Marshal(body)
+	if err := os.WriteFile(path, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateApp(AppCreateParams{FromJSON: path}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateApp(AppUpdateParams{AppID: "12345", FromJSON: path, Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(writes) != 2 {
+		t.Fatalf("expected create+update writes, got %d", len(writes))
+	}
+	for i, sent := range writes {
+		cfg := sent["deployment"].(map[string]any)["blocks"].([]any)[0].(map[string]any)["config"].(map[string]any)
+		field, count := findPrecheckField(t, cfg, "sdk_token")
+		if count != 1 || field["required"] != true || field["secret"] != true {
+			t.Fatalf("write %d: platform must receive one required secret sdk_token, got count=%d %#v", i, count, field)
+		}
+		if _, present := cfg["post_flash_config"]; present {
+			t.Fatalf("write %d: CLI must not invent post_flash_config, got %#v", i, cfg["post_flash_config"])
 		}
 	}
 }

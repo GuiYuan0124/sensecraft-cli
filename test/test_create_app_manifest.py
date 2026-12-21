@@ -178,7 +178,13 @@ class ManifestValidationTests(unittest.TestCase):
         cfg.update(muse_gadget=True,full_flash=True)
         self.assert_invalid(self.manifest)
         cfg["full_flash"] = False
+        # 合法的 Muse 块必须声明 sdk_token，否则 Hub 不显示 token 输入框
+        cfg["precheck_fields"] = [{
+            "key": "sdk_token", "name": "Muse SDK token", "type": "string",
+            "secret": True, "required": True, "max_bytes": 48,
+        }]
         self.assertEqual(self.validate().returncode, 0)
+        cfg.pop("precheck_fields")
         cfg.update(firmware_url="https://files.example.invalid/app.bin", firmware_name="app.bin")
         self.assert_invalid(self.manifest)
         # Watcher: muse off keeps full_flash false (no erase-all); true is rejected
@@ -191,6 +197,34 @@ class ManifestValidationTests(unittest.TestCase):
         cfg["full_flash"] = True
         self.assert_invalid(self.manifest)
         cfg["full_flash"] = False
+        self.assertEqual(self.validate().returncode, 0)
+
+    def test_muse_requires_required_secret_sdk_token(self):
+        # 缺陷场景：Muse 应用上传后平台识别不到 sdk_token，用户无法填写 token
+        cfg = self.manifest["deployment"]["blocks"][0]["config"]
+        cfg.update(
+            device_id="113991315", device_type="37", flash_address="0x0",
+            firmware_url="https://files.example.invalid/muse-gadget.bin",
+            firmware_name="muse-gadget.bin", muse_gadget=True, full_flash=False,
+        )
+        result = self.validate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("does not declare sdk_token", result.stdout + result.stderr)
+        token = {"key": "sdk_token", "name": "Muse SDK token", "type": "string", "secret": True, "required": True}
+        for broken in (dict(token, required=False), dict(token, secret=False),
+                       {k: v for k, v in token.items() if k != "required"}):
+            with self.subTest(field=broken):
+                cfg["precheck_fields"] = [broken]
+                self.assert_invalid(self.manifest)
+        cfg["precheck_fields"] = [token, {"key": "city", "name": "City", "type": "string", "required": True}]
+        result = self.validate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # 非 Muse 固件不要求 sdk_token
+        cfg.update(
+            muse_gadget=False, precheck_fields=[],
+            firmware_url="https://files.example.invalid/merged.bin", firmware_name="merged.bin",
+            firmware_size="1048576",
+        )
         self.assertEqual(self.validate().returncode, 0)
 
     def test_firmware_modes_sizes_and_addresses(self):
