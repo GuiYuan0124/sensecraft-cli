@@ -338,6 +338,15 @@ class ManifestValidationTests(unittest.TestCase):
         self.manifest["sync"]["last_pushed_at"] = "2026-10-28T08:00:00"
         self.assert_invalid(self.manifest)
 
+    def test_muse_skill_requires_integrated_firmware_before_upload(self):
+        # 新 Muse 固件必须先接入 app-config 再上传，避免 skill 又退回只声明 sdk_token、靠旧写入兜底。
+        skill = (SKILL / "SKILL.md").read_text()
+        blocks = (ROOT / "skills/sensecraft-cli/references/tool-blocks.md").read_text()
+        for text in (skill, blocks):
+            self.assertIn("platforms/esp-idf/muse_gadget/integrate.py", text)
+            self.assertIn("--check", text)
+            self.assertIn("do not upload", text.lower())
+
     def test_reference_example_has_valid_shape_and_reproducible_hash(self):
         reference = (SKILL / "references/manifest.md").read_text()
         example = json.loads(re.findall(r"```json\n(.*?)\n```", reference, re.S)[-1])
