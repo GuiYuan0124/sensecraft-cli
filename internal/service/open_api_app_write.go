@@ -243,6 +243,10 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 		if err := ValidateDeploymentBlocks(extra); err != nil {
 			return nil, err
 		}
+		// 先于任何写请求做固件秘钥强制检查，避免先 create 出空壳再失败。
+		if err := s.rejectFirmwareLeaksInBody(extra); err != nil {
+			return nil, err
+		}
 		if scene := stringFromMap(extra, "scene"); scene != "" {
 			if err := s.validateAppSceneID(scene); err != nil {
 				return nil, err
@@ -280,7 +284,8 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 	}
 	// A just-created app has no sketch yet. view_sketch=1 returns 11306
 	// ("Not Found the resources"); still write the rest of the payload.
-	updated, err := s.applyAppPatch(appID, extra, true)
+	// 创建前已对 extra 做过固件秘钥检查，后续写入不再重复下载固件。
+	updated, err := s.applyAppPatchChecked(appID, extra, true, true)
 	if err != nil {
 		return nil, fmt.Errorf("created app_id=%s but update failed: %w", appID, err)
 	}
@@ -579,6 +584,12 @@ func attachCompileNotes(data json.RawMessage, notes *AppDocCompileResult) json.R
 }
 
 func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissingSnapshot bool) (json.RawMessage, error) {
+	return s.applyAppPatchChecked(appID, body, allowMissingSnapshot, false)
+}
+
+// applyAppPatchChecked 是 applyAppPatch 的实现。firmwareScanned 为 true 表示调用方已经做过固件秘钥检查
+// （CreateApp 在创建空壳前已扫过），这里不再重复下载同一份固件。
+func (s AppService) applyAppPatchChecked(appID string, body map[string]any, allowMissingSnapshot, firmwareScanned bool) (json.RawMessage, error) {
 	if err := rejectForbiddenPublicFlags(body); err != nil {
 		return nil, err
 	}
@@ -588,6 +599,12 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 	}
 	if err := ValidateDeploymentBlocks(body); err != nil {
 		return nil, err
+	}
+	// 固件秘钥强制检查：只检查本次请求带上的 flash-firmware 块，只改文案的更新不会触发下载。
+	if !firmwareScanned {
+		if err := s.rejectFirmwareLeaksInBody(body); err != nil {
+			return nil, err
+		}
 	}
 	if raw, ok := body["materials"]; ok {
 		if err := validateAppMaterials(raw); err != nil {

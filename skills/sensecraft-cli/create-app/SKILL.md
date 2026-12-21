@@ -79,7 +79,9 @@ Resolve SKU via `app bom search` / BOM. Muse OFF unless the user explicitly want
 | **`0x10000`** (ordinary XIAO application package) | **Application** `.bin` (name/URL often contains `application`) | Merged `0x0` unless user asked for full image |
 | **Muse Gadget** (user chooses Muse on a Muse SKU) | **`muse-gadget.bin` only** | Companion bootloader/partition files; writing `flash_address: "0x20000"` |
 
-If Muse is requested: upload the device folder (`--type 4`) or `muse-gadget.bin`, set `muse_gadget: true`, `full_flash: false`, keep the **device default** address (not `0x20000`). If Muse is not requested on a Muse-capable SKU: upload the non-Muse row above and set `full_flash: true` for Sticky/Indicator/1.47 (**must** keep true); **Watcher must keep `full_flash: false`**; E100x may set false only when intentional.
+If Muse is requested: upload the device folder (`--type 4`) or `muse-gadget.bin`, set `muse_gadget: true`, `full_flash: false`, keep the **device default** address (not `0x20000`), and declare the SDK token parameter in `precheck_fields` (`sdk_token`, `secret: true`, `required: true`, no value) — see [tool-blocks.md](../references/tool-blocks.md) "Muse SDK token". Without that declaration the site cannot offer the token input. **Never compile the SDK token into the firmware** (no `sdkconfig.sdk_token` fragment, no `CONFIG_GADGET_SDK_TOKEN`): `file upload --type 4`, `app create` and `app update` refuse a firmware containing it. Do not hand-write `post_flash_config` for Muse: `app create` / `app update` fill it from the app-config embedded in the firmware, and reject a mismatch.
+
+A new Muse build must embed that app-config before upload. The stock Muse Gadget SDK does not. From a local `codecraft-ai-hardware` checkout, run `python3 platforms/esp-idf/muse_gadget/integrate.py <muse-sdk>` and then `python3 platforms/esp-idf/muse_gadget/integrate.py --check <muse-sdk>`, rebuild `muse-gadget.bin`, and upload only that rebuilt image. If the image has no embedded app-config, stop: do not upload it and do not treat the legacy `>sdk_token=` fallback as success. Already published old Muse apps are left unchanged. If Muse is not requested on a Muse-capable SKU: upload the non-Muse row above and set `full_flash: true` for Sticky/Indicator/1.47 (**must** keep true); **Watcher must keep `full_flash: false`**; E100x may set false only when intentional.
 
 ### B. Map the file you upload into config
 
@@ -140,7 +142,7 @@ Update the review notes with corrections, evidence, remaining gaps, and readines
 
 1. Read the upload references. Recheck auth/environment and that selected files still match their reviewed hashes. If auth is missing, use the split flow in [`../SKILL.md`](../SKILL.md). Do not run bare `auth init`. Upload only reviewed assets; reuse unchanged URLs. Images: `file upload --path <image> --type 1 --for-app`. Firmware: `--type 4`. Other artifacts: select the actual type/flags from the reference. App images use at most 16 JPG/JPEG/PNG/GIF/WebP files, each ≤5 MB; other artifacts are ≤100 MB.
 
-   For Muse Gadget, upload the application image built as `muse-gadget.bin` and linked at `0x20000`. Give each app its own requested name:
+   For Muse Gadget, confirm the local SDK was integrated (`integrate.py --check`) and upload the rebuilt application image `muse-gadget.bin`, linked at `0x20000`. If `--check` fails or the image has no embedded app-config, rebuild after integration and do not upload the old image. Give each app its own requested name:
 
    ```bash
    sensecraft-cli file upload --path <build-dir>/muse-gadget.bin --type 4 --name <project>-muse-gadget.bin

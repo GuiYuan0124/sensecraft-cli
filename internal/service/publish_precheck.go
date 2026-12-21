@@ -276,23 +276,9 @@ func scanBinSecrets(binPath string, result *PublishPrecheckResult) {
 		})
 		return
 	}
-	// 抽可打印 ASCII 串再跑正则，避免把整份二进制当文本误报过多
-	var printable strings.Builder
-	run := 0
-	for _, b := range data {
-		if b >= 32 && b < 127 {
-			printable.WriteByte(b)
-			run++
-		} else {
-			if run > 0 {
-				printable.WriteByte('\n')
-			}
-			run = 0
-		}
-	}
-	text := printable.String()
 	// 与 manifest 共用规则（含 ≥32 hex），避免固件漏拦高德类裸 key。
-	if textLooksLikeSecret(text) {
+	// 提取可打印串的逻辑与上传/创建/更新时的强制检查共用，保证两处判定一致。
+	if firmwareLooksLikeSecret(data) {
 		result.Findings = append(result.Findings, PrecheckFinding{
 			Severity: "error",
 			Code:     "bin_plaintext_secret",

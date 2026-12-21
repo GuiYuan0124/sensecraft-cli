@@ -708,6 +708,22 @@ def main():
                                         f"{label}: config.precheck_fields[{pi}] ({pkey or '?'}) {num_key} "
                                         "must be a number"
                                     )
+                # Hub 只在已发布 precheck 含 sdk_token 时显示 Muse token 输入框，不因 muse_gadget 自动注入。
+                # 漏声明会导致平台识别不到 token、用户无法配置，所以本地清单必须写全。
+                if cfg.get("muse_gadget") is True:
+                    pf_list = raw_pf if isinstance(raw_pf, list) else []
+                    token_fields = [
+                        f for f in pf_list if isinstance(f, dict) and f.get("key") == "sdk_token"
+                    ]
+                    if not token_fields:
+                        vio(
+                            f"{label}: muse_gadget is true but config.precheck_fields does not declare sdk_token. "
+                            'Add {"key": "sdk_token", "name": "Muse Gadget SDK token", "type": "string", '
+                            '"secret": true, "required": true, "max_bytes": 64} (no default, no real token)'
+                        )
+                    elif any(f.get("required") is not True or f.get("secret") is not True for f in token_fields):
+                        vio(f"{label}: precheck_fields sdk_token must set secret: true and required: true")
+                    # 不再要求/补 post_flash_config：写参声明应来自固件自身；没有时 Hub 前端走旧的 >sdk_token= 写入。
             if block_type == "node-red":
                 if cfg.get("flow_data") is not None and not isinstance(cfg["flow_data"], (dict, list)):
                     vio(f"{label}: config.flow_data must be an object or array, not a JSON string")

@@ -401,6 +401,7 @@ func normalizeFlashFirmwareConfig(cfg map[string]any, materials []map[string]any
 			cfg["full_flash"] = false
 		}
 		// Non-bool values stay for validateAppToolBlock to reject.
+		ensureMuseSdkTokenDeclaration(cfg)
 	} else if museDevice {
 		if isWatcherMuseFlashDevice(deviceID) {
 			// Watcher: never erase-all (preserve nvsfactory); coerce historical true → false.
@@ -432,6 +433,64 @@ func normalizeFlashFirmwareConfig(cfg map[string]any, materials []map[string]any
 	}
 	// Do not apply XIAO application→0x10000 to unknown SKUs (would mis-address
 	// e-paper / IPS when BOM names are missing).
+}
+
+// museSdkTokenKey 是 Hub 识别 Muse SDK token 参数的唯一 key（sensecraft-app v1.13 起只认已发布的这个声明）。
+const museSdkTokenKey = "sdk_token"
+
+// museSdkTokenField 返回 Muse SDK token 的烧录参数声明（不含任何真实值）。
+// 字段定义与后端存量迁移脚本（hub_v12_03_muse_apps）保持一致，新旧应用的弹窗表现才一致。
+// token 形如 mgst_ 加 43 个字符，共 48 字节，max_bytes 留到 64 与后端口径对齐。
+func museSdkTokenField() map[string]any {
+	return map[string]any{
+		"key":       museSdkTokenKey,
+		"name":      "Muse Gadget SDK token",
+		"type":      "string",
+		"secret":    true,
+		"required":  true,
+		"max_bytes": 64,
+		"tooltip":   "从 gadgets.muse.ai 获取，格式为 mgst_...",
+	}
+}
+
+// ensureMuseSdkTokenDeclaration 给 muse_gadget=true 的烧录块补齐 SDK token 参数声明。
+//
+// 为什么在 CLI 补：Hub 前端只在 precheck_fields 含 sdk_token 时显示 token 输入框，
+// 不再因 muse_gadget 自动注入。Muse 固件不填 token 无法配对，AI 生成的上传清单又常漏掉
+// 这个声明，结果平台侧“识别不到 token、无法配置”。
+//
+// 边界：
+//   - precheck_fields 不是数组时不动，留给 validateFlashPrecheckFields 报错；
+//   - 已声明 sdk_token 时强制 secret/required 为 true（不填就用不了固件），其余属性保留；
+//     若作者给它写了 default，仍由校验拒绝，绝不悄悄删掉以免掩盖明文 token；
+//   - 不碰 post_flash_config：新应用的写参声明应来自固件自身的配置描述，CLI 写死协议会让
+//     Hub 去对一个并不应答该协议的固件发 configure；没有声明时前端自动走旧的 `>sdk_token=` 写入。
+func ensureMuseSdkTokenDeclaration(cfg map[string]any) {
+	var fields []any
+	if raw, present := cfg["precheck_fields"]; present && raw != nil {
+		list, ok := raw.([]any)
+		if !ok {
+			return
+		}
+		fields = list
+	}
+	declared := false
+	for _, item := range fields {
+		field, ok := item.(map[string]any)
+		if !ok || strings.TrimSpace(stringFromMap(field, "key")) != museSdkTokenKey {
+			continue
+		}
+		declared = true
+		if field["secret"] != true || field["required"] != true {
+			log.Printf("%s Muse sdk_token 声明改为 secret=true required=true（原 secret=%v required=%v）", flashConfigLogPrefix, field["secret"], field["required"])
+		}
+		field["secret"] = true
+		field["required"] = true
+	}
+	if !declared {
+		cfg["precheck_fields"] = append(fields, museSdkTokenField())
+		log.Printf("%s Muse 烧录块缺少 sdk_token 参数声明，已自动补上 device_id=%s", flashConfigLogPrefix, stringFromMap(cfg, "device_id"))
+	}
 }
 
 func validateAppToolBlock(block map[string]any, kind string, index int, materials []map[string]any) error {

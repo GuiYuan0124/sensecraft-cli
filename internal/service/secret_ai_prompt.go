@@ -39,6 +39,11 @@ func SecretLeakAIPrompt(manifestPath string, binPaths []string) string {
 - 若发现密钥、密码、Token、Access Key 等已写死在发布物或将随应用公开分发：视为泄露风险。
 - 高德/天气等厂商控制台复制的裸 hex、自定义变量名下的密钥，规则扫描可能漏掉，必须人工/AI 语义判断。
 
+## Muse Gadget 专项（muse_gadget=true 或项目基于 muse-gadget-sdk 时必查）
+- 用户的 SDK token（mgst_ 开头）严禁编译进固件，包括通过 sdkconfig.sdk_token 片段、CONFIG_GADGET_SDK_TOKEN、源码常量等任何方式；一旦编进去，拿到固件的人都能读出这个 token。
+- 开发调试若曾带 token 构建，发布/上传用的 muse-gadget.bin 必须用不带 token 的配置重新构建，并检查构建目录与镜像里没有残留。
+- token 只能在 Hub 烧录弹窗里由用户填写：在 flash-firmware 的 precheck_fields 声明 sdk_token（secret=true、required=true，无 default、无真实值）。
+
 ## 处理要求（命中时）
 1. 立即停止上传与发布，不要继续 file upload / app create / app publish。
 2. 向用户说明「哪类文件/哪个字段」有问题，不要在对话、日志、review 笔记里写出密钥原文。
