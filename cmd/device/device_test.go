@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -300,6 +301,61 @@ func TestDeviceDevkitCreate(t *testing.T) {
 		"eui":        "0123456789ABCDEF",
 		"device_key": "key",
 	})
+}
+
+// 应用广场 v1.2 新增的 codecraft_hardware 套件：必须能通过本地白名单，且请求体里 sku 原样透传。
+func TestDeviceDevkitCreate_CodeCraftHardware(t *testing.T) {
+	srv := cmdtest.NewMockServer(t, cmdtest.RequestSpec{
+		Method:     http.MethodPost,
+		PathSuffix: enum.OpenApiUrlDeviceCreateDevelopmentKit,
+		Body: map[string]any{
+			"sku":      "codecraft_hardware",
+			"dev_name": "hub-kit",
+		},
+	}, map[string]string{"eui": "0123456789ABCDEF", "device_key": "key"})
+	defer srv.Close()
+
+	cmdtest.SetupConfig(t, srv.URL)
+	stdout, err := cmdtest.Execute(t, deviceRoot(), []string{
+		"device", "devkit", "create",
+		"--sku", enum.DevKitSKUCodeCraftHardware,
+		"--name", "hub-kit",
+	})
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	cmdtest.AssertJSONOutput(t, stdout, map[string]any{
+		"eui":        "0123456789ABCDEF",
+		"device_key": "key",
+	})
+}
+
+// 不在白名单里的 SKU 必须在发请求前就被拒绝，且报错里要列出全部允许值（含新增的 codecraft_hardware），
+// 方便用户/AI 直接纠正。这里把服务地址指向不可达端口，若误发请求会得到网络错误而不是校验错误。
+func TestDeviceDevkitCreate_InvalidSku(t *testing.T) {
+	cmdtest.SetupConfig(t, "http://127.0.0.1:1")
+	_, err := cmdtest.Execute(t, deviceRoot(), []string{
+		"device", "devkit", "create", "--sku", "not_exist",
+	})
+	if err == nil {
+		t.Fatal("expected error for invalid --sku")
+	}
+	if !strings.Contains(err.Error(), "invalid sku") || !strings.Contains(err.Error(), "codecraft_hardware") {
+		t.Fatalf("error should be a local sku validation error listing codecraft_hardware, got: %v", err)
+	}
+}
+
+// 防止有人调整白名单时误删既有 SKU：既有三个 + 新增的 codecraft_hardware 都必须在。
+func TestDevKitSKUList_Complete(t *testing.T) {
+	want := []string{"blank_device", "xiao", "grove_vision_ai", "codecraft_hardware"}
+	for _, sku := range want {
+		if !slices.Contains(enum.DevKitSKUList, sku) {
+			t.Errorf("DevKitSKUList 缺少 %q，当前: %v", sku, enum.DevKitSKUList)
+		}
+	}
+	if len(enum.DevKitSKUList) != len(want) {
+		t.Errorf("DevKitSKUList 数量应为 %d，当前 %d: %v", len(want), len(enum.DevKitSKUList), enum.DevKitSKUList)
+	}
 }
 
 func TestDeviceDevkitCreate_MissingSku(t *testing.T) {

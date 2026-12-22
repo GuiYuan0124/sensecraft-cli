@@ -118,6 +118,8 @@ sensecraft-cli device bind --eui <eui> --code <code> --name "My Sensor" --group-
 
 ```bash
 sensecraft-cli device devkit create --sku xiao --name "lab-xiao"
+# Connecting to the CodeCraft Hub app plaza → use the codecraft_hardware SKU
+sensecraft-cli device devkit create --sku codecraft_hardware --name "plaza-kit"
 sensecraft-cli device devkit key --eui <16-char-eui>
 sensecraft-cli device list --device-type 3
 ```
@@ -141,8 +143,13 @@ Used by `device devkit create --sku`:
 | `blank_device` | Blank Device |
 | `xiao` | XIAO |
 | `grove_vision_ai` | Grove Vision AI V2 |
+| `codecraft_hardware` | codecraft-hardware (CodeCraft Hub app plaza dev kit, uniform type key `64`) |
 
 Limit: max 5 development kits per SKU per organization.
+
+If the server does not support the requested SKU, the API returns `API error code=11202: Request parameters are invalid`. Do not retry with another SKU on your own; report the error to the user.
+
+**App plaza default:** when the user creates a development kit to connect it to the CodeCraft Hub app plaza (上传 / 部署应用、接入应用广场), **always use `--sku codecraft_hardware`** unless the user explicitly names a different SKU. Do not pick `blank_device` / `xiao` / `grove_vision_ai` on your own in that scenario. The other SKUs remain valid for non-plaza use.
 
 ## Known output schema gaps
 

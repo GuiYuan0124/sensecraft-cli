@@ -30,7 +30,9 @@ func newDevKitCreateCmd() *cobra.Command {
 Allowed SKUs:
   %s  Blank Device
   %s  xiao
-  %s  Grove Vision AI V2`, enum.DevKitSKUBlankDevice, enum.DevKitSKUXiao, enum.DevKitSKUGroveVisionAI),
+  %s  Grove Vision AI V2
+  %s  codecraft-hardware (use this for CodeCraft Hub app plaza)`,
+			enum.DevKitSKUBlankDevice, enum.DevKitSKUXiao, enum.DevKitSKUGroveVisionAI, enum.DevKitSKUCodeCraftHardware),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, err := app.GetCmdContext()
 			if err != nil {
@@ -56,7 +58,7 @@ func newDevKitKeyCmd() *cobra.Command {
 		Short: "View development kit device_key and token",
 		Long: `Look up access credentials for a development kit device by its 16-character EUI.
 
-Only supported for development kit devices (Blank Device / xiao / Grove Vision AI V2).`,
+Only supported for development kit devices (Blank Device / xiao / Grove Vision AI V2 / codecraft-hardware).`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, err := app.GetCmdContext()
 			if err != nil {
