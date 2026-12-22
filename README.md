@@ -318,9 +318,12 @@ Supported SKUs:
 | `blank_device` | Blank Device |
 | `xiao` | XIAO |
 | `grove_vision_ai` | Grove Vision AI V2 |
+| `codecraft_hardware` | codecraft-hardware (the dev kit used by the CodeCraft Hub app plaza) |
 
 ```bash
 sensecraft-cli device devkit create --sku xiao --name "My XIAO kit"
+# When creating a dev kit to connect to the CodeCraft Hub app plaza, use codecraft_hardware
+sensecraft-cli device devkit create --sku codecraft_hardware --name "My app plaza kit"
 ```
 
 #### `device devkit key`
