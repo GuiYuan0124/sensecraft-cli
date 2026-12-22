@@ -320,6 +320,8 @@ Supported SKUs:
 | `grove_vision_ai` | Grove Vision AI V2 |
 | `codecraft_hardware` | codecraft-hardware (the dev kit used by the CodeCraft Hub app plaza) |
 
+If the server does not support the SKU, it returns `API error code=11202: Request parameters are invalid`.
+
 ```bash
 sensecraft-cli device devkit create --sku xiao --name "My XIAO kit"
 # When creating a dev kit to connect to the CodeCraft Hub app plaza, use codecraft_hardware

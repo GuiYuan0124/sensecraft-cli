@@ -147,6 +147,8 @@ Used by `device devkit create --sku`:
 
 Limit: max 5 development kits per SKU per organization.
 
+If the server does not support the requested SKU, the API returns `API error code=11202: Request parameters are invalid`. Do not retry with another SKU on your own; report the error to the user.
+
 **App plaza default:** when the user creates a development kit to connect it to the CodeCraft Hub app plaza (上传 / 部署应用、接入应用广场), **always use `--sku codecraft_hardware`** unless the user explicitly names a different SKU. Do not pick `blank_device` / `xiao` / `grove_vision_ai` on your own in that scenario. The other SKUs remain valid for non-plaza use.
 
 ## Known output schema gaps

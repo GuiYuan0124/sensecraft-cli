@@ -876,6 +876,7 @@ Discover device-specific IDs via `device channels`.
 | Missing required flag | Cobra validation error on stderr |
 | API business error | `API error code=<code>: <msg>` |
 | Invalid devkit SKU | Local validation error listing allowed SKUs |
+| Devkit SKU not supported by the server | `API error code=11202: Request parameters are invalid` |
 | Invalid devkit EUI length | Local validation: must be 16 characters |
 | Network failure | HTTP error on stderr |
 
