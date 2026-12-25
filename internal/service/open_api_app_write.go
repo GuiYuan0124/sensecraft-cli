@@ -253,7 +253,7 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 			}
 		}
 		// 创建前尽早拦截：payload 已写 allow_remix=1 却缺源码仓时，避免先 create 出空壳再失败。
-		// 与平台内 allow_clone / 活动隐式 clone 无关。
+		// 与平台内 allow_clone 无关；参赛也不再改这个字段。
 		if allowCloneIsOne(extra["allow_remix"]) {
 			raw, touched := extra["source_repo_url"]
 			if repo, apply, err := resolveSourceRepoForSave(extra["allow_remix"], raw, touched, nil); err != nil {
@@ -624,10 +624,6 @@ func (s AppService) applyAppPatchChecked(appID string, body map[string]any, allo
 		}
 	}
 	body["app_id"] = appID
-	userSetAllowClone := false
-	if _, ok := body["allow_clone"]; ok {
-		userSetAllowClone = true
-	}
 	// 合并前记录是否显式改了源码仓，避免 merge 回填后误判为「本次已传」。
 	userSetSourceRepo := false
 	var patchSourceRepo any
@@ -653,18 +649,15 @@ func (s AppService) applyAppPatchChecked(appID string, body map[string]any, allo
 		if err := s.rejectInactiveActivity(n); err != nil {
 			return nil, err
 		}
-		// Contest entry on the web also writes allow_clone=1 when it is not already 1.
-		// An explicit allow_clone in this JSON is left alone.
-		if !userSetAllowClone && !allowCloneIsOne(existing["allow_clone"]) {
-			body["allow_clone"] = 1
-		}
+		// Hub v1.2 创作页已下架「允许其他人复制」，参赛只挂活动，不再改 allow_clone。
+		// 该字段仅留给平台内 app clone；用户若在 JSON 里显式传入，仍按原值提交。
 	}
 
 	if patchTouchesAppInfo(body) {
 		mergeAppInfoFromExisting(body, existing)
 	}
 
-	// Hub v1.2：按 allow_remix 校验/规范化 source_repo_url（活动隐式 allow_clone 不影响此项）。
+	// Hub v1.2：按 allow_remix 校验/规范化 source_repo_url（参赛不再改 allow_clone，也不影响此项）。
 	effectiveAllowRemix := body["allow_remix"]
 	if _, ok := body["allow_remix"]; !ok {
 		effectiveAllowRemix = existing["allow_remix"]
