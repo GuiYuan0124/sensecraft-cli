@@ -403,8 +403,7 @@ Rejects user JSON be_public=1 / privacy=1.
 Omit it, or pass an empty value, to leave existing activity tags unchanged.
 If a successful activity list does not include the id, update_app is not sent.
 That check keeps only activities that are joinable now.
-When --activity-id is set and the JSON omits allow_clone, CLI sets allow_clone
-to 1 unless the sketch is already 1.
+Joining an activity does not change allow_clone.
 --cancel-activity-id leaves an activity (positive integer, sent as a JSON number).
 It does not change allow_clone and is not checked against the ongoing list.
 The same id cannot be both joined and cancelled in one update.
