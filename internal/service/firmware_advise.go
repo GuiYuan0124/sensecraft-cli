@@ -136,6 +136,16 @@ func firmwareDeviceSpecs() []firmwareDeviceSpec {
 			},
 		},
 		{
+			// D1001 是 ESP32-P4 合并包，必须从 0x0 整包写入；不能套用 E1001/E1002 的 0x90000 应用区规则。
+			name: "reTerminal D1001", sku: "100058144", address: "0x0",
+			file: "merged ESP32-P4 .bin from 0x0 only; do not write 0x90000 or 0x10000",
+			chip: "esp32p4", folder: "reterminal-d1001",
+			muse: false, fixed: true, artifact: "merged_at_0x0",
+			forbid:          []string{"0x90000", "0x10000", "zip", "app-only-at-0x0", "muse-gadget"},
+			recommendedName: "merged.bin",
+			notes:           "D1001 is not E100x e-paper. Upload a merged ESP32-P4 image at 0x0. Muse/full_flash are not used.",
+		},
+		{
 			name: "Wio Terminal", sku: "102991299", address: "0x4000",
 			file: "application .bin at 0x4000 only (no 0x0; bootloader via UF2/J-Link)",
 			chip: "samd51", folder: "wio-terminal",

@@ -427,6 +427,7 @@ func TestFlashFirmwareRejectsIllegalFixedAddresses(t *testing.T) {
 		{"watcher", "113991315", "0x10000", "0x0", "1048576"},
 		{"sticky", "100056818", "0x10000", "0x0", "1048576"},
 		{"indicator", "114993068", "0x10000", "0x0", "1048576"},
+		{"d1001", "100058144", "0x90000", "0x0", "1048576"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -454,6 +455,36 @@ func TestFlashFirmwareRejectsIllegalFixedAddresses(t *testing.T) {
 	muse["config"].(map[string]any)["firmware_name"] = "app.bin"
 	if err := ValidateDeploymentBlocks(toolBlockBody(muse)); err == nil {
 		t.Fatal("accepted muse_gadget with a non muse-gadget.bin")
+	}
+}
+
+func TestFlashFirmwareD1001NameDoesNotUseE100xAddress(t *testing.T) {
+	// SKU 未进硬表时，CLI 会按 materials[].name 猜地址；D1001 名称含 reTerminal，不能落到 E100x 的 0x90000。
+	policy, ok := flashPolicyFromMaterialName("reTerminal D1001")
+	if !ok || policy.defaultAddress != "0x0" || !policy.fixed {
+		t.Fatalf("D1001 name policy %#v ok=%v", policy, ok)
+	}
+	e1001, ok := flashPolicyFromMaterialName("reTerminal E1001")
+	if !ok || e1001.defaultAddress != "0x90000" {
+		t.Fatalf("E1001 name policy should stay 0x90000: %#v ok=%v", e1001, ok)
+	}
+
+	block := map[string]any{
+		"id": "flash_d1001", "type": "flash-firmware",
+		"config": map[string]any{
+			"device_id": "100058144", "device_type": "63", "flash_mode": "bin",
+			"firmware_url": "https://example.invalid/merged.bin", "firmware_name": "merged.bin",
+			"firmware_size": "1048576",
+			"muse_gadget": false, "full_flash": false,
+		},
+	}
+	body := toolBlockBody(block)
+	body["materials"] = []any{map[string]any{"id": "100058144", "name": "reTerminal D1001"}}
+	if err := ValidateDeploymentBlocks(body); err != nil {
+		t.Fatal(err)
+	}
+	if block["config"].(map[string]any)["flash_address"] != "0x0" {
+		t.Fatalf("D1001 should fill 0x0, got %#v", block["config"])
 	}
 }
 

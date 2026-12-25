@@ -37,6 +37,33 @@ func TestFirmwareAdviseSticky(t *testing.T) {
 	}
 }
 
+func TestFirmwareAdviseD1001MergedAtZero(t *testing.T) {
+	res, err := FirmwareAdvise("100058144", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DeviceID != "100058144" || res.FlashAddress != "0x0" || res.MuseCapable {
+		t.Fatalf("%#v", res)
+	}
+	if res.BuildRecipe.Artifact != "merged_at_0x0" || res.BuildRecipe.Chip != "esp32p4" {
+		t.Fatalf("recipe %#v", res.BuildRecipe)
+	}
+	if res.UploadGuide.Kind != "merged_at_0x0" || !strings.Contains(res.UploadGuide.UploadWhat, "merged") {
+		t.Fatalf("upload_guide %#v", res.UploadGuide)
+	}
+	joined := strings.Join(res.BuildRecipe.Forbid, ",")
+	if !strings.Contains(joined, "0x90000") {
+		t.Fatalf("D1001 must forbid E100x 0x90000: %#v", res.BuildRecipe.Forbid)
+	}
+	byName, err := FirmwareAdvise("", "d1001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byName.DeviceID != "100058144" || byName.FlashAddress != "0x0" {
+		t.Fatalf("name lookup %#v", byName)
+	}
+}
+
 func TestFirmwareAdviseE1001AppRegion(t *testing.T) {
 	res, err := FirmwareAdvise("100073581", "")
 	if err != nil {

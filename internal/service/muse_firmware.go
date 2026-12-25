@@ -122,6 +122,16 @@ var museDeviceTable = []museDevice{
 		flashAddress: "0x4000",
 		aliases:      []folderAlias{{"wio-terminal", false}},
 	},
+	{
+		// 文件夹上传按目录名识别板型；D1001 不是 Muse 板，只收合并包，地址固定 0x0。
+		name:         "reTerminal D1001",
+		deviceIDs:    []string{"100058144"},
+		flashAddress: "0x0",
+		aliases: []folderAlias{
+			{"reterminal-d1001", false},
+			{"d1001", false},
+		},
+	},
 }
 
 type aliasHit struct {

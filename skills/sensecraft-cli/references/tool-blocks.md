@@ -127,6 +127,7 @@ Unchecked `muse_gadget` keeps the single-file device table below and does not re
 | reTerminal E1002 | `100017057` | `bin` | **`0x90000` only** (same) | same as E1001 |
 | XIAO e-paper / EE02–EE05 DIY (name contains Display, and is not IPS / Round / Touch / Sense) | matching SKU + material **name** | `bin` | **`0x90000` only** | same as E1001. Include BOM material `name` so CLI coerces address |
 | reTerminal Sticky | `100056818` | `bin` | **`0x0` only** (merged; Muse hides the address bar) | merged `.bin` |
+| reTerminal D1001 | `100058144` | `bin` | **`0x0` only** (merged ESP32-P4; **do not** write `0x90000`) | merged `.bin`. Not E100x e-paper; Muse / `full_flash` stay off |
 | SenseCAP Indicator D1 / D1S / D1L / D1Pro | one group; example `114993068` (D1) | `bin` | **`0x0` only** (merged; Muse hides the address bar) | merged ESP32-S3 `.bin`, not the RP2040 port |
 
 A SenseCAP Watcher project that is not joining an activity uploads `merged-binary.bin` at `0x0`. Build it from the same `flash_args` (`0x0` bootloader, `0x8000` partition table, `0x10000` app). Leave out the app-only `.bin`, `bootloader.bin`, and `partition-table.bin`. The file name and URL must not contain `application`; that word moves the write to `0x10000`.
