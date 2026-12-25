@@ -104,6 +104,8 @@ FLASH_ADDRESS_FIXED = {
     "100017057": "0x90000",
     "100069905": "0x0",
     "100056818": "0x0",
+    "100058144": "0x0",  # reTerminal D1001，ESP32-P4 合并包，不能套 E100x 的 0x90000
+    "100029766": "0x0",  # Wio Tracker L2 Pro，厂测合并包，不能套 Wio Terminal 的 0x4000
     "102991299": "0x4000",
     "110061162": "0x0",
 }
@@ -146,6 +148,12 @@ def flash_address_from_material_name(name):
         return "0x0"
     if "wio" in n and "terminal" in n:
         return "0x4000"
+    # L2 Pro 名称含 Wio，必须先于后面的通用规则；它不是 Wio Terminal。
+    if "wio" in n and "tracker" in n and "l2" in n:
+        return "0x0"
+    # D1001 名称含 reTerminal，必须先于 E100x 的 0x90000。
+    if "d1001" in n:
+        return "0x0"
     if "reterminal" in n and "sticky" not in n:
         return "0x90000"
     if "xiao" in n:

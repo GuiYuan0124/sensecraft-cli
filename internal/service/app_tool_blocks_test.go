@@ -427,6 +427,8 @@ func TestFlashFirmwareRejectsIllegalFixedAddresses(t *testing.T) {
 		{"watcher", "113991315", "0x10000", "0x0", "1048576"},
 		{"sticky", "100056818", "0x10000", "0x0", "1048576"},
 		{"indicator", "114993068", "0x10000", "0x0", "1048576"},
+		{"d1001", "100058144", "0x90000", "0x0", "1048576"},
+		{"l2pro", "100029766", "0x4000", "0x0", "1048576"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -454,6 +456,83 @@ func TestFlashFirmwareRejectsIllegalFixedAddresses(t *testing.T) {
 	muse["config"].(map[string]any)["firmware_name"] = "app.bin"
 	if err := ValidateDeploymentBlocks(toolBlockBody(muse)); err == nil {
 		t.Fatal("accepted muse_gadget with a non muse-gadget.bin")
+	}
+}
+
+func TestFlashFirmwareD1001NameDoesNotUseE100xAddress(t *testing.T) {
+	// SKU 未进硬表时，CLI 会按 materials[].name 猜地址；D1001 名称含 reTerminal，不能落到 E100x 的 0x90000。
+	policy, ok := flashPolicyFromMaterialName("reTerminal D1001")
+	if !ok || policy.defaultAddress != "0x0" || !policy.fixed {
+		t.Fatalf("D1001 name policy %#v ok=%v", policy, ok)
+	}
+	e1001, ok := flashPolicyFromMaterialName("reTerminal E1001")
+	if !ok || e1001.defaultAddress != "0x90000" {
+		t.Fatalf("E1001 name policy should stay 0x90000: %#v ok=%v", e1001, ok)
+	}
+
+	block := map[string]any{
+		"id": "flash_d1001", "type": "flash-firmware",
+		"config": map[string]any{
+			"device_id": "100058144", "device_type": "63", "flash_mode": "bin",
+			"firmware_url": "https://example.invalid/merged.bin", "firmware_name": "merged.bin",
+			"firmware_size": "1048576",
+			"muse_gadget": false, "full_flash": false,
+		},
+	}
+	body := toolBlockBody(block)
+	body["materials"] = []any{map[string]any{"id": "100058144", "name": "reTerminal D1001"}}
+	if err := ValidateDeploymentBlocks(body); err != nil {
+		t.Fatal(err)
+	}
+	if block["config"].(map[string]any)["flash_address"] != "0x0" {
+		t.Fatalf("D1001 should fill 0x0, got %#v", block["config"])
+	}
+}
+
+func TestFlashFirmwareL2ProDoesNotUseWioTerminalAddress(t *testing.T) {
+	// 截图里的失败就是 SKU 100029766 不在设备表。登记后应固定 0x0，且不能套 Wio Terminal 的 0x4000。
+	policy, ok := flashPolicyFromMaterialName("Wio Tracker L2 Pro")
+	if !ok || policy.defaultAddress != "0x0" || !policy.fixed {
+		t.Fatalf("L2 Pro name policy %#v ok=%v", policy, ok)
+	}
+	wio, ok := flashPolicyFromMaterialName("Wio Terminal")
+	if !ok || wio.defaultAddress != "0x4000" {
+		t.Fatalf("Wio Terminal name policy should stay 0x4000: %#v ok=%v", wio, ok)
+	}
+
+	block := map[string]any{
+		"id": "flash_l2pro", "type": "flash-firmware",
+		"config": map[string]any{
+			"device_id": "100029766", "device_type": "64", "flash_mode": "bin",
+			"firmware_url": "https://example.invalid/merged.bin", "firmware_name": "merged.bin",
+			"firmware_size": "1048576",
+			"muse_gadget": false, "full_flash": false,
+		},
+	}
+	body := toolBlockBody(block)
+	body["materials"] = []any{map[string]any{"id": "100029766", "name": "Wio Tracker L2 Pro"}}
+	if err := ValidateDeploymentBlocks(body); err != nil {
+		t.Fatal(err)
+	}
+	if block["config"].(map[string]any)["flash_address"] != "0x0" {
+		t.Fatalf("L2 Pro should fill 0x0, got %#v", block["config"])
+	}
+
+	// 没有 materials[].name 时，只要 SKU 在硬表里也不能再报 unknown。
+	skuOnly := map[string]any{
+		"id": "flash_l2pro_sku", "type": "flash-firmware",
+		"config": map[string]any{
+			"device_id": "100029766", "device_type": "64", "flash_mode": "bin",
+			"firmware_url": "https://example.invalid/merged.bin", "firmware_name": "merged.bin",
+			"firmware_size": "1048576",
+			"muse_gadget": false, "full_flash": false,
+		},
+	}
+	if err := ValidateDeploymentBlocks(toolBlockBody(skuOnly)); err != nil {
+		t.Fatal(err)
+	}
+	if skuOnly["config"].(map[string]any)["flash_address"] != "0x0" {
+		t.Fatalf("L2 Pro SKU-only should fill 0x0, got %#v", skuOnly["config"])
 	}
 }
 
