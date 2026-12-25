@@ -100,7 +100,7 @@ sensecraft-cli app view --id <app_id> --sketch   # must show new app_name
 sensecraft-cli app update --id <app_id> --activity-id 1 --yes
 ```
 
-`activity_id` is an optional positive integer. List ids with `app activity list`. Omit it to leave existing activity tags unchanged. `tags` is ignored. A bad id fails the whole edit (`11202`); an unknown or inactive activity also fails the whole edit (`25000` `Activity does not exist or has expired`). Joining an activity does **not** change `allow_clone` (see [app-fields.md](app-fields.md)).
+`activity_id` is an optional positive integer. List ids with `app activity list`. Omit it to leave existing activity tags unchanged. `tags` is ignored. A bad id fails the whole edit (`11202`); an unknown or inactive activity also fails the whole edit (`25000` `Activity does not exist or has expired`). Joining an activity does **not** change `allow_remix`.
 
 ### Leave an activity (L2)
 
@@ -108,7 +108,7 @@ sensecraft-cli app update --id <app_id> --activity-id 1 --yes
 sensecraft-cli app update --id <app_id> --cancel-activity-id 1 --yes
 ```
 
-`cancel_activity_id` is an optional positive integer sent as a JSON number. It does not change `allow_clone` and is not checked against `app activity list`. Omit it to leave participation unchanged. Do not send the same id as `activity_id` in one update.
+`cancel_activity_id` is an optional positive integer sent as a JSON number. It is not checked against `app activity list`. Omit it to leave participation unchanged. Do not send the same id as `activity_id` in one update.
 
 ### Publish / unpublish / delete (L2)
 
@@ -197,7 +197,6 @@ Never put `be_public=1` / `privacy=1` in JSON; use `app publish`.
 | `app_name`       | text               | yes             | trim, max **60**                                                               |
 | `excerpt`        | text               | yes             | trim, max **300**                                                              |
 | `scene`          | option (string id) | yes             | id from `app_scenarios_array` — list via `sensecraft-cli model constants`      |
-| `allow_clone`    | option 0/1         | no (do not ask) | Hub v1.2：创作问答已下架；默认 `0`。平台内 `app clone` 仍可能用到；参赛不改这个字段 |
 | `allow_commerce` | option 0/1         | yes             | commercial use flag                                                            |
 | `allow_remix`    | option 0/1         | yes             | Hub v1.2 secondary creation；用户侧「二次创作」只问这个                          |
 | `source_repo_url`| HTTPS URL          | when remix=1    | GitHub / Gitee / GitLab `owner/repo`; required when `allow_remix=1`            |

@@ -213,3 +213,20 @@ func TestCreateAppRejectsBadExtraBeforeCreate(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAppFieldsSchemaOmitsRetiredAllowClone(t *testing.T) {
+	raw := string(AppFieldsSchema())
+	if strings.Contains(raw, "allow_clone") {
+		t.Fatalf("app fields must not list retired allow_clone: %s", raw)
+	}
+}
+
+func TestOmitRetiredAllowClone(t *testing.T) {
+	raw := OmitRetiredAllowClone([]byte(`{"app_id":"1","allow_clone":0,"list":[{"allow_clone":"1","app_name":"a"}]}`))
+	if strings.Contains(string(raw), "allow_clone") {
+		t.Fatalf("public json still has allow_clone: %s", raw)
+	}
+	if !strings.Contains(string(raw), `"app_id":"1"`) {
+		t.Fatalf("lost app_id: %s", raw)
+	}
+}

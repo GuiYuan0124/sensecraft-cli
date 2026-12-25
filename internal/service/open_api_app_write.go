@@ -280,7 +280,7 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 	if extra == nil {
 		// create_app often returns only app_id. Keep the name we sent so the
 		// detail link still gets the title slug.
-		return attachCompileNotes(s.withAppConsoleURL(ensureAppIdentity(created, appID, name)), notes), nil
+		return OmitRetiredAllowClone(attachCompileNotes(s.withAppConsoleURL(ensureAppIdentity(created, appID, name)), notes)), nil
 	}
 	// A just-created app has no sketch yet. view_sketch=1 returns 11306
 	// ("Not Found the resources"); still write the rest of the payload.
@@ -291,7 +291,7 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 	}
 	// aiserver update_app often returns {} / null — never drop the known app_id
 	// (Agents would retry create and spawn duplicates).
-	return attachCompileNotes(s.withAppConsoleURL(finalizeAppCreateResult(created, updated, appID, name)), notes), nil
+	return OmitRetiredAllowClone(attachCompileNotes(s.withAppConsoleURL(finalizeAppCreateResult(created, updated, appID, name)), notes)), nil
 }
 
 // finalizeAppCreateResult prefers an update body that still carries identity;
@@ -406,9 +406,9 @@ type AppUpdateParams struct {
 // (same idea as model update merge). Do not merge be_public — visibility is
 // publish/unpublish only.
 var appInfoMergeKeys = []string{
-	"app_name", "excerpt", "scene", "allow_clone", "allow_commerce",
+	"app_name", "excerpt", "scene", "allow_commerce",
 	"images", "license", "author",
-	// Hub v1.2：二次创作开关 + 源码仓；与平台内 allow_clone 解耦，稀疏更新一并回填。
+	// Hub v1.2：二次创作开关 + 源码仓。allow_clone 已从创作侧下架，稀疏更新不再回填。
 	"allow_remix",
 	"source_repo_url",
 }
@@ -451,7 +451,7 @@ func (s AppService) UpdateApp(p AppUpdateParams) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return attachCompileNotes(updated, notes), nil
+	return OmitRetiredAllowClone(attachCompileNotes(updated, notes)), nil
 }
 
 func (s AppService) AttachCoverImage(appID, fileURL string, yes bool) (json.RawMessage, error) {
@@ -649,15 +649,14 @@ func (s AppService) applyAppPatchChecked(appID string, body map[string]any, allo
 		if err := s.rejectInactiveActivity(n); err != nil {
 			return nil, err
 		}
-		// Hub v1.2 创作页已下架「允许其他人复制」，参赛只挂活动，不再改 allow_clone。
-		// 该字段仅留给平台内 app clone；用户若在 JSON 里显式传入，仍按原值提交。
+		// Hub v1.2 创作页已下架「允许其他人复制」，参赛只挂活动。
 	}
 
 	if patchTouchesAppInfo(body) {
 		mergeAppInfoFromExisting(body, existing)
 	}
 
-	// Hub v1.2：按 allow_remix 校验/规范化 source_repo_url（参赛不再改 allow_clone，也不影响此项）。
+	// Hub v1.2：按 allow_remix 校验/规范化 source_repo_url。
 	effectiveAllowRemix := body["allow_remix"]
 	if _, ok := body["allow_remix"]; !ok {
 		effectiveAllowRemix = existing["allow_remix"]
@@ -679,6 +678,8 @@ func (s AppService) applyAppPatchChecked(appID string, body map[string]any, allo
 			return nil, err
 		}
 	}
+	// 合并回填之后再丢掉，避免旧草稿把已下架字段重新写回 update_app。
+	dropRetiredAllowClone(body)
 	data, err := s.client.Post(enum.AIApiPathAppUpdate, body)
 	if err != nil {
 		if errors.Is(err, client.ErrSandboxMode) {
@@ -739,7 +740,7 @@ func normalizeAppActivityID(body map[string]any) (tagsDropped bool, err error) {
 // cancel_activity_id is optional. Missing, null, or blank leaves the key unset.
 // A present value must be a positive integer and is sent as a JSON number.
 // Unlike activity_id, it is not checked against the ongoing activity list and
-// does not change allow_clone.
+// does not change other permission fields.
 func normalizeAppCancelActivityID(body map[string]any) error {
 	if body == nil {
 		return nil

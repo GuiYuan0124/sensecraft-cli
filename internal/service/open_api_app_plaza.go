@@ -282,7 +282,7 @@ func (s AppService) CloneApp(p AppCloneParams) (json.RawMessage, error) {
 		return nil, err
 	}
 	if n, ok := asInt(existing["allow_clone"]); ok && n == 0 {
-		return nil, fmt.Errorf("cloning is not allowed (allow_clone=0)")
+		return nil, fmt.Errorf("cloning is not allowed")
 	}
 	name := strings.TrimSpace(p.Name)
 	if name == "" {

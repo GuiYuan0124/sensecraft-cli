@@ -171,13 +171,13 @@ sensecraft-cli app create --name "My App"
 | `--from-json`   | path or `-`; optional when `--from-md` or `--activity-id` is set                                          |
 | `--from-md`     | Markdown path or `-`. Same compile as create. Does not replace an `app_name` / `excerpt` already in the JSON |
 | `--activity-id` | optional positive integer. Joins that activity. Omit or pass empty to leave existing activity tags as-is |
-| `--cancel-activity-id` | optional positive integer. Leaves that activity. Does not change `allow_clone` |
+| `--cancel-activity-id` | optional positive integer. Leaves that activity. |
 | `--yes`         | after user confirmation                                                                                    |
 | `--sandbox`     | sample JSON                                                                                                |
 
 Rejects `be_public=1` / `privacy=1` in **user** payload. If the app is already public (`be_public=1`), CLI injects `be_public=1` on info saves (Console) and JSON includes `sketch_saved`. Under review (`be_public=2`): **refused**. Others' apps (`user_id` ≠ profile): **refused**.
 
-**Info patch merge:** if `--from-json` touches any of `app_name` / `excerpt` / `scene` / `allow_clone` / `allow_commerce` / `allow_remix` / `source_repo_url` / `images` / `license` / `author`, CLI loads `view_app` (sketch) and fills missing info keys before `update_app`. Sparse `{"app_name":"…"}` rename is OK. Materials/deployment-only JSON is **not** force-merged with info. Private info saves still do **not** copy `be_public` from the existing view.
+**Info patch merge:** if `--from-json` touches any of `app_name` / `excerpt` / `scene` / `allow_commerce` / `allow_remix` / `source_repo_url` / `images` / `license` / `author`, CLI loads `view_app` (sketch) and fills missing info keys before `update_app`. Sparse `{"app_name":"…"}` rename is OK. Materials/deployment-only JSON is **not** force-merged with info. Private info saves still do **not** copy `be_public` from the existing view.
 
 **Always verify** after update (`app view` / `app list`) — API may return `{}` on success.
 
@@ -198,9 +198,9 @@ sensecraft-cli app update --id <app_id> --cancel-activity-id 1 --yes
 
 `activity_id` must be a positive integer. List every activity that is joinable now with `app activity list` first. Before POST, CLI loads the server list and keeps only joinable activities. If that request succeeds and does not contain the id, CLI does not POST. A failed list request is ignored. The server still rejects a bad id with `11202` and a missing or expired activity with `25000` `Activity does not exist or has expired` (the whole edit is discarded). Omitting `activity_id` does not change existing activity tags. `tags` is not read by the server.
 
-`cancel_activity_id` must be a positive integer. CLI sends it as a JSON number and does not check the ongoing list or change `allow_clone`. Omitting it leaves participation unchanged. The same id cannot be both `activity_id` and `cancel_activity_id`.
+`cancel_activity_id` must be a positive integer. CLI sends it as a JSON number and does not check the ongoing list. Omitting it leaves participation unchanged. The same id cannot be both `activity_id` and `cancel_activity_id`.
 
-Joining an activity does **not** change `allow_clone`. An explicit `allow_clone` in the JSON is kept. Contest entry does **not** enable `allow_remix` or require `source_repo_url`.
+Contest entry does **not** enable `allow_remix` or require `source_repo_url`.
 
 ### `app publish` / `app unpublish` / `app delete` (L2)
 
@@ -237,7 +237,7 @@ The returned `guide_url` is the source for requirements and official rules; requ
 
 ### `app clone` (L2)
 
-**Status: implemented.** `POST /flow/app/v3/clone_app`. Refuses when source `allow_clone` is `0` and does not POST. Without `--name`, the name is `Clone_` plus the first 54 characters of the source name. stdout includes the new `app_id`, `console_url`, and `detail_url`. Does not copy `be_public` and does not publish.
+**Status: implemented.** `POST /flow/app/v3/clone_app`. Refuses when the source app cannot be cloned and does not POST. Without `--name`, the name is `Clone_` plus the first 54 characters of the source name. stdout includes the new `app_id`, `console_url`, and `detail_url`. Does not copy `be_public` and does not publish.
 
 ```bash
 sensecraft-cli app clone --id <source_app_id> --yes

@@ -93,7 +93,7 @@ func newAppListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().BoolVar(&public, "public", false, "List public CodeCraft Hub apps (be_public=1)")
@@ -198,7 +198,7 @@ from the published snapshot).`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "Application id (required)")
@@ -366,7 +366,7 @@ func newAppCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "app_name (max 60)")
@@ -403,9 +403,9 @@ Rejects user JSON be_public=1 / privacy=1.
 Omit it, or pass an empty value, to leave existing activity tags unchanged.
 If a successful activity list does not include the id, update_app is not sent.
 That check keeps only activities that are joinable now.
-Joining an activity does not change allow_clone.
+Joining an activity does not change remix or commerce flags.
 --cancel-activity-id leaves an activity (positive integer, sent as a JSON number).
-It does not change allow_clone and is not checked against the ongoing list.
+It is not checked against the ongoing list.
 The same id cannot be both joined and cancelled in one update.
 tags in JSON is ignored and is not sent.
 
@@ -448,7 +448,7 @@ Lifecycle (matches Console edit.vue / list.vue):
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -499,7 +499,8 @@ Under review (be_public=2): refused. Use app withdraw to unlock editing.`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// 发布回包若带应用详情，也不再把已下架的 allow_clone 打给调用方。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -537,7 +538,8 @@ review. An app under review (be_public=2) uses: app withdraw --id <id> --yes`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// 下架回包若带应用详情，也不再把已下架的 allow_clone 打给调用方。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -570,7 +572,7 @@ func newAppCloneCmd() *cobra.Command {
 		Short: "Clone an app into my apps (L2: --yes)",
 		Long: `POST /flow/app/v3/clone_app.
 
-Refuses when the source allow_clone is 0. Without --name the new name is
+Refuses when the source app cannot be cloned. Without --name the new name is
 Clone_ plus the first 54 characters of the source name.
 Does not copy be_public and does not publish.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -587,7 +589,7 @@ Does not copy be_public and does not publish.`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "Source app_id (required)")
@@ -618,7 +620,8 @@ func newAppIDYesCmd(use, short, long string, run func(ctx cmdctx.AICmdContext, i
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// withdraw 等生命周期回包若带应用详情，去掉已下架字段。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -651,7 +654,7 @@ func newAppDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -717,7 +720,8 @@ func newAppBOMListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// ListBOM 来自 view_app，对外同样去掉已下架的 allow_clone。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -755,7 +759,7 @@ Custom row: omit id; name, quantity, note, buy_url`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
