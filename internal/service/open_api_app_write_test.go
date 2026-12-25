@@ -771,7 +771,7 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 				"code": 0,
 				"data": map[string]any{
 					"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"},
-					// 活动仅隐式 allow_clone=1，不再要求源码仓；allow_remix 默认关。
+					// 参赛不再改 allow_clone，也不再要求源码仓；allow_remix 默认关。
 					"allow_remix": 0,
 					"source_repo_url": "",
 				},
@@ -806,6 +806,10 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 	}
 	if body["excerpt"] != "new" {
 		t.Fatalf("excerpt: %#v", body["excerpt"])
+	}
+	// 参赛只提交 activity_id，不能再顺手把 allow_clone 改成 1。
+	if _, ok := body["allow_clone"]; ok {
+		t.Fatalf("contest join must not change allow_clone: %#v", body)
 	}
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -958,7 +962,7 @@ func TestUpdateAppSurfacesExpiredActivity(t *testing.T) {
 	}
 }
 
-func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
+func TestUpdateAppContestDoesNotChangeAllowCloneAndRejectsMissingActivity(t *testing.T) {
 	var updateCalls int
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -971,7 +975,7 @@ func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
 					"allow_clone": 0, "app_name": "Demo", "scene": "5",
 					"allow_commerce": 0, "images": []any{"https://example.invalid/a.png"},
 					"license": "", "author": "me",
-					// 活动隐式开启二次创作时仍需合法源码仓；沿用草稿已有地址。
+					// 参赛不再改 allow_clone / allow_remix；源码仓沿用草稿已有地址。
 					"source_repo_url": "https://github.com/seeed/demo",
 				},
 			})
@@ -1011,8 +1015,12 @@ func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
 	if _, err := s.UpdateApp(AppUpdateParams{AppID: "11619", Yes: true, ActivitySet: true, ActivityID: "3"}); err != nil {
 		t.Fatal(err)
 	}
-	if body["allow_clone"] != float64(1) || body["activity_id"] != float64(3) {
+	if body["activity_id"] != float64(3) {
 		t.Fatalf("body=%#v", body)
+	}
+	// Hub 创作页已下架该问答，参赛不得再把 allow_clone 写成 1。
+	if _, ok := body["allow_clone"]; ok {
+		t.Fatalf("contest join must not change allow_clone: %#v", body)
 	}
 }
 
