@@ -54,6 +54,7 @@ func validateAppInfoPatch(body map[string]any) error {
 			return fmt.Errorf("scene is required (non-empty id from model constants app_scenarios_array)")
 		}
 	}
+	// 旧 JSON 若仍带该键，只校验 0/1；真正提交前会丢掉，创作侧不再写入。
 	if _, ok := body["allow_clone"]; ok {
 		if err := validateAppAllowFlag(body, "allow_clone"); err != nil {
 			return err
@@ -161,6 +162,61 @@ func sourceRepoPathSegments(pathname string) []string {
 		}
 	}
 	return segs
+}
+
+// dropRetiredAllowClone 从创作请求里去掉已下架的 allow_clone。
+// Hub v1.2 创建/编辑不再携带该参数；服务端缺省按 0 落库。平台内 clone 仍读服务端字段，不走这条写入路径。
+func dropRetiredAllowClone(body map[string]any) {
+	if body == nil {
+		return
+	}
+	if _, ok := body["allow_clone"]; ok {
+		delete(body, "allow_clone")
+		log.Printf("[allow_clone] 创作请求已去掉下架字段 allow_clone")
+	}
+}
+
+// OmitRetiredAllowClone 从 CLI 对外 JSON 去掉 allow_clone，避免创建/查看结果再带出该字段。
+// 内部 clone 判断仍读服务端原始 view，不走这里。
+func OmitRetiredAllowClone(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 || string(raw) == "null" {
+		return raw
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return raw
+	}
+	if !omitRetiredAllowCloneValue(v) {
+		return raw
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+func omitRetiredAllowCloneValue(v any) bool {
+	changed := false
+	switch node := v.(type) {
+	case map[string]any:
+		if _, ok := node["allow_clone"]; ok {
+			delete(node, "allow_clone")
+			changed = true
+		}
+		for _, child := range node {
+			if omitRetiredAllowCloneValue(child) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, child := range node {
+			if omitRetiredAllowCloneValue(child) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // resolveSourceRepoForSave 按 allow_remix（二次创作）规则处理源码仓字段（对齐 Hub）。

@@ -95,14 +95,13 @@ sensecraft-cli app create --from-md ./README.md --from-json ./scene.json
 | `app_name` | 必填，去空格后 1–60 字 | 文首唯一的一级标题。没有标题就用文件名，先跟用户确认 |
 | `excerpt` | 必填，1–300 字 | 「简介 / Overview」的第一段，或标题下、第一个空行前的那段。不要把步骤、参数表、更新日志写进来 |
 | `scene` | 必填，字符串 id | 先跑 `sensecraft-cli model constants`，在 `app_scenarios_array` 里对场景中文名或英文名。对不上就问，不要编 id |
-| `allow_clone` | 不要问用户；默认 `0` | Hub v1.2 创作问答已下架「是否允许其他人复制」。JSON 里默认写 `0`；不要因为文里出现「复制」就去追问。参赛加入活动时也不要改这个字段 |
 | `allow_commerce` | 必填，`0` 或 `1` | 没写就用 `0` |
 | `allow_remix` | 必填，`0` 或 `1` | 用户侧「允许二次创作 / 开放源码」只映射这个字段。文里明确开放二次创作用 `1`，否则 `0`；为 `1` 时必须带合法 `source_repo_url` |
 | `source_repo_url` | `allow_remix=1` 时必填 | 仅 HTTPS，且为 GitHub / Gitee / GitLab 的 `owner/repo` |
 | `license` | 可空字符串 | 文里的 License 行。没有就 `""` |
 | `author` | 建议填 | `sensecraft-cli auth info` 的账号。不要从 Markdown 署名乱填成别人 |
 | `images` | 发布前至少 1 张，最多 16，JPG/GIF/PNG/WebP，每张 ≤ 5 MB | 文中第一张适合当封面的图（优先 4:3）。本地路径先上传。第一张同时写进 `pic_url` |
-| `activity_id` | 可选正整数 | 创建时先按 [app-fields.md 的活动选择规则](../skills/sensecraft-cli/references/app-fields.md#activity-selection-during-app-authoring)运行 `app activity list`，阅读候选活动的 `guide_url`，结合项目事实、时间和参赛要求选择合适活动或不参加；不确定就给用户候选项和「不参加」选项。尊重已有选择。提交前复查活动仍开放。不要因此去问用户 `allow_clone`，参赛也不要改这个字段。已有应用的无关更新不要重复提交历史活动 ID |
+| `activity_id` | 可选正整数 | 创建时先按 [app-fields.md 的活动选择规则](../skills/sensecraft-cli/references/app-fields.md#activity-selection-during-app-authoring)运行 `app activity list`，阅读候选活动的 `guide_url`，结合项目事实、时间和参赛要求选择合适活动或不参加；不确定就给用户候选项和「不参加」选项。尊重已有选择。提交前复查活动仍开放。已有应用的无关更新不要重复提交历史活动 ID |
 | `cancel_activity_id` | 可选正整数 | 只有用户说退出某场已参加的活动才加。CLI 原样把正整数交给 `update_app`，不改权限字段。不要和同一个 `activity_id` 一起写 |
 
 封面和文中插图是两套：
@@ -276,7 +275,6 @@ sensecraft-cli file upload --path ./firmware.bin --type 4 --checksum
   "app_name": "罐盖计数",
   "excerpt": "传送带上用 XIAO ESP32S3 Sense 数瓶盖。适合产线巡检。",
   "scene": "7",
-  "allow_clone": 0,
   "allow_commerce": 0,
   "allow_remix": 0,
   "source_repo_url": "",

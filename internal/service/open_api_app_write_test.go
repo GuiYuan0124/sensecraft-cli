@@ -169,6 +169,9 @@ func TestCreateAppFromJSONReturnsIdentityInSandbox(t *testing.T) {
 	if m["console_url"] == nil || m["detail_url"] == nil {
 		t.Fatalf("missing console links: %#v", m)
 	}
+	if _, ok := m["allow_clone"]; ok {
+		t.Fatalf("create result must not include retired allow_clone: %#v", m)
+	}
 }
 
 func TestMergeAppInfoFromExisting(t *testing.T) {
@@ -191,6 +194,9 @@ func TestMergeAppInfoFromExisting(t *testing.T) {
 	}
 	if body["excerpt"] != "Keep me" {
 		t.Fatalf("excerpt not merged: %#v", body["excerpt"])
+	}
+	if _, ok := body["allow_clone"]; ok {
+		t.Fatalf("retired allow_clone must not be merged back: %#v", body)
 	}
 	if body["scene"] != "1" {
 		t.Fatalf("scene not stringified: %#v", body["scene"])
@@ -772,7 +778,7 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 				"data": map[string]any{
 					"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"},
 					// 参赛不再改 allow_clone，也不再要求源码仓；allow_remix 默认关。
-					"allow_remix": 0,
+					"allow_remix":     0,
 					"source_repo_url": "",
 				},
 			})

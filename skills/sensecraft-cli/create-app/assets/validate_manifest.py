@@ -297,6 +297,7 @@ def main():
         vio("identity.created_at must be an RFC3339 timestamp with timezone or null")
 
     info = m.get("info", {})
+    # allow_clone 已从创作侧下架；旧 manifest 若仍带该键，只接受 0/1，不再要求必填。
     if set(info) - {"app_name", "excerpt", "scene", "allow_clone", "allow_commerce", "allow_remix", "source_repo_url", "license", "author", "activity_id"}:
         vio("info contains unsupported fields; use the documented app info keys")
     name = info.get("app_name", "")
@@ -314,9 +315,11 @@ def main():
         vio("info.scene must be a numeric string id from app_scenarios_array")
     elif scene_ids and scene not in scene_ids:
         vio("info.scene is not in the supplied app_scenarios_array ids")
-    for flag in ("allow_clone", "allow_commerce", "allow_remix"):
+    for flag in ("allow_commerce", "allow_remix"):
         if type(info.get(flag)) is not int or info[flag] not in (0, 1):
             vio(f"info.{flag} must be integer 0 or 1")
+    if "allow_clone" in info and (type(info.get("allow_clone")) is not int or info["allow_clone"] not in (0, 1)):
+        vio("info.allow_clone must be integer 0 or 1")
     for key in ("license", "author"):
         if not isinstance(info.get(key), str):
             vio(f"info.{key} must be a string (empty is allowed)")

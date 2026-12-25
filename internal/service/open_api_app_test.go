@@ -310,7 +310,7 @@ func strconvUnix(n int64) string {
 
 func TestCloneNameAndRefuse(t *testing.T) {
 	s := GetAppService(app.AICmdContext{SandBox: true})
-	if _, err := s.CloneApp(AppCloneParams{AppID: "noclone-app", Yes: true}); err == nil || !strings.Contains(err.Error(), "allow_clone=0") {
+	if _, err := s.CloneApp(AppCloneParams{AppID: "noclone-app", Yes: true}); err == nil || !strings.Contains(err.Error(), "cloning is not allowed") {
 		t.Fatalf("got %v", err)
 	}
 	raw, err := s.CloneApp(AppCloneParams{AppID: "sandbox-app-1", Yes: true})
