@@ -64,6 +64,33 @@ func TestFirmwareAdviseD1001MergedAtZero(t *testing.T) {
 	}
 }
 
+func TestFirmwareAdviseL2ProMergedAtZero(t *testing.T) {
+	res, err := FirmwareAdvise("100029766", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DeviceID != "100029766" || res.FlashAddress != "0x0" || res.MuseCapable {
+		t.Fatalf("%#v", res)
+	}
+	if res.BuildRecipe.Artifact != "merged_at_0x0" || res.BuildRecipe.Chip != "esp32s3" {
+		t.Fatalf("recipe %#v", res.BuildRecipe)
+	}
+	if res.UploadGuide.Kind != "merged_at_0x0" || !strings.Contains(res.UploadGuide.UploadWhat, "merged") {
+		t.Fatalf("upload_guide %#v", res.UploadGuide)
+	}
+	joined := strings.Join(res.BuildRecipe.Forbid, ",")
+	if !strings.Contains(joined, "0x4000") {
+		t.Fatalf("L2 Pro must forbid Wio Terminal 0x4000: %#v", res.BuildRecipe.Forbid)
+	}
+	byName, err := FirmwareAdvise("", "l2 pro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byName.DeviceID != "100029766" || byName.FlashAddress != "0x0" {
+		t.Fatalf("name lookup %#v", byName)
+	}
+}
+
 func TestFirmwareAdviseE1001AppRegion(t *testing.T) {
 	res, err := FirmwareAdvise("100073581", "")
 	if err != nil {

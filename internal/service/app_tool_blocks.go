@@ -157,6 +157,8 @@ var flashAddressBySKU = map[string]flashAddressPolicy{
 	"100056818": {defaultAddress: "0x0", fixed: true, fileHint: "merged .bin from 0x0 only; do not write 0x10000"},
 	// D1001 名称带 reTerminal，但芯片是 ESP32-P4，合并包固定写 0x0，不能落到下面 E100x 的 0x90000。
 	"100058144": {defaultAddress: "0x0", fixed: true, fileHint: "merged ESP32-P4 .bin from 0x0 only; do not write 0x90000 or 0x10000"},
+	// L2 Pro 是 ESP32-S3 厂测合并包，固定写 0x0；名称含 Wio 但不能套用 Wio Terminal 的 0x4000。
+	"100029766": {defaultAddress: "0x0", fixed: true, fileHint: "merged ESP32-S3 factory .bin from 0x0 only; do not write 0x4000 or 0x10000"},
 	"102991299": {defaultAddress: "0x4000", fixed: true, fileHint: "application .bin at 0x4000 only; do not write 0x0 (bootloader via UF2/J-Link)"},
 	"110061162": {defaultAddress: "0x0", fixed: true, fileHint: ".bin from 0x0 or .hex with in-file addresses"},
 	"113991054": {defaultAddress: "0x0", fixed: false, fileHint: "URL with application → 0x10000, otherwise 0x0"},
@@ -207,6 +209,10 @@ func flashPolicyFromMaterialName(name string) (flashAddressPolicy, bool) {
 	}
 	if strings.Contains(n, "wio") && strings.Contains(n, "terminal") {
 		return flashAddressPolicy{defaultAddress: "0x4000", fixed: true, fileHint: "application .bin at 0x4000 only; do not write 0x0"}, true
+	}
+	// L2 / L2 Pro 名称也含 Wio，必须单独认，不能落到 Wio Terminal 的 0x4000。
+	if strings.Contains(n, "wio") && strings.Contains(n, "tracker") && strings.Contains(n, "l2") {
+		return flashAddressPolicy{defaultAddress: "0x0", fixed: true, fileHint: "merged ESP32-S3 factory .bin from 0x0 only; do not write 0x4000 or 0x10000"}, true
 	}
 	// 必须先于通用 reTerminal 规则：D1001 名称也含 reterminal，误判成 0x90000 会把合并包写到应用区，设备起不来。
 	if strings.Contains(n, "d1001") {

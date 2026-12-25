@@ -146,6 +146,16 @@ func firmwareDeviceSpecs() []firmwareDeviceSpec {
 			notes:           "D1001 is not E100x e-paper. Upload a merged ESP32-P4 image at 0x0. Muse/full_flash are not used.",
 		},
 		{
+			// L2 Pro 对齐插件 esp-idf/wio-tracker-l2：厂测合并包从 0x0 写入，不是 Wio Terminal 的 0x4000 应用区。
+			name: "Wio Tracker L2 Pro", sku: "100029766", address: "0x0",
+			file: "merged ESP32-S3 factory .bin from 0x0 only; do not write 0x4000 or 0x10000",
+			chip: "esp32s3", folder: "wio-tracker-l2-pro",
+			muse: false, fixed: true, artifact: "merged_at_0x0",
+			forbid:          []string{"0x4000", "0x10000", "zip", "app-only-at-0x0", "muse-gadget"},
+			recommendedName: "merged.bin",
+			notes:           "L2 Pro is not Wio Terminal. Upload a merged ESP32-S3 factory image at 0x0. Muse/full_flash are not used.",
+		},
+		{
 			name: "Wio Terminal", sku: "102991299", address: "0x4000",
 			file: "application .bin at 0x4000 only (no 0x0; bootloader via UF2/J-Link)",
 			chip: "samd51", folder: "wio-terminal",

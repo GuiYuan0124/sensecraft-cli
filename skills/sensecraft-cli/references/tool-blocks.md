@@ -121,6 +121,7 @@ Unchecked `muse_gadget` keeps the single-file device table below and does not re
 | XIAO ESP32S3 Sense | `113991115` | same as C3 | same as C3 | same as C3 |
 | SenseCAP Watcher | `113991315` or `113991275` (one group) | `bin` | **`0x0` only** (merged firmware; **do not** write `0x10000`) | `merged-binary.bin`: bootloader at `0x0`, partition table at `0x8000`, app at `0x10000` |
 | Wio Terminal | `102991299` | `bin` | **`0x4000` only** (**do not** write `0x0`; bootloader via UF2/J-Link) | application-region `.bin` |
+| Wio Tracker L2 Pro | `100029766` | `bin` | **`0x0` only** (merged ESP32-S3 factory image; **do not** write `0x4000`) | merged `.bin`. Not Wio Terminal; Muse / `full_flash` stay off |
 | Grove Beginner Kit | `110061162` | `bin` | `0x0` (address bar hidden; `.hex` uses addresses inside the file) | `.bin` or `.hex`. `.hex` locks the board to this kit |
 | XIAO 0.96" / 1.14" IPS, 1.47" Touch (ESP32-S3) | IPS by material **name**; 1.47" Touch Muse SKU is `100069905` | `bin` | **`0x0` only** (merged; Muse hides the address bar) | merged `.bin`. nRF52840 variants cannot be flashed. Include the BOM material `name` so CLI can apply this rule |
 | reTerminal E1001 | `100073581` | `bin` | **`0x90000` only** (**do not** write `0x0`; restore bootloader via `full_flash`) | application-region `.bin`, not a full image with a bootloader |
