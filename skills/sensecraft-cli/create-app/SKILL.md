@@ -65,6 +65,8 @@ sensecraft-cli firmware import-release --path <release-dir> --device-id <Hub-SKU
 # optional: --upload --checksum
 ```
 
+If the firmware calls an official Device API, `app-config.json` must declare `api_origin`, `device_eui`, `device_key` and `org_id`. Keep those four keys optional for the Hub web user. `firmware import-release` fails when any of them is missing. Do not ask the installer to type official credentials, and do not hand-build a flash block that drops those keys.
+
 Follow `rule` + `upload_guide` (`upload_what` / `do_not_upload` / recommended name / Muse flags). Same data is on `app blocks` → `flash-firmware.device_defaults` (offline) and [tool-blocks.md](../references/tool-blocks.md). **Pick the file that matches the default address — do not invent an address to match a random `.bin`.**
 
 ### A. Default address → what to upload

@@ -241,6 +241,10 @@ func BuildFlashFirmwareBlockFromRelease(release *EspFirmwareRelease, deviceID, f
 		baud = 115200
 	}
 	precheck := clonePrecheckFieldMaps(release.Manifest.PrecheckFields)
+	// 官方服务固件缺键时直接失败，避免导入成普通固件后让用户手填官方参数。
+	if err := AssertOfficialReleaseContract(precheck, release.BinPath); err != nil {
+		return nil, err
+	}
 	RelaxOfficialAndWiFiRequired(precheck)
 	cfg := map[string]any{
 		"device_id":        deviceID,
