@@ -1,8 +1,8 @@
 {
-  "sensecraft-cli-linux-amd64": "7843fffcdde60f3ad59b1f88dccfc48fbec45b77a40ce85bea572f96ef981fc3",
-  "sensecraft-cli-linux-arm64": "1845c7bb48d39a8592ff2a323c8cd5a29d2fa12c703b8057e1db6846212c3ee0",
-  "sensecraft-cli-darwin-amd64": "755f7e0b37e721a1ddcc0091015e8801a839e6f0d748a8d001acb8f2d906c8cd",
-  "sensecraft-cli-darwin-arm64": "58076f601b2badb02967407e5ff26407dd6e4d75588825ca1fffa4064c2bccc8",
-  "sensecraft-cli-windows-amd64.exe": "9af0b05e2fd7173b0b6bfe0e059bcdcb4407d421a974ef2d8049da6b8785da1e",
-  "sensecraft-cli-windows-arm64.exe": "7580cb152603c8b1ac8d4b09e4f78583b11c9c09c648135fe41ea9499933c218"
+  "sensecraft-cli-linux-amd64": "4b8fadf78ad81177f0925bfd0c1149956e1bf6f21fb0a237f1960af727b24742",
+  "sensecraft-cli-linux-arm64": "cb24be03964750d55b94081b1c0fe3825c3a797d2a467e90321b26464126b220",
+  "sensecraft-cli-darwin-amd64": "39bbda675ee16d95c261b99a53f9d407000940d5d2a312e00cfb638738df035d",
+  "sensecraft-cli-darwin-arm64": "01e2b2f4a5fd497413c679e2f05e32a6ea58514b029632e9cd3d8f1a27321125",
+  "sensecraft-cli-windows-amd64.exe": "73a9f120a6fc1c6f91a7babea80049b60f75a3fe1950cbca6b45ad93e5bfc336",
+  "sensecraft-cli-windows-arm64.exe": "e4f869043215171899472221fb3367ad603c8da94db497fee55fc0e100905db3"
 }
