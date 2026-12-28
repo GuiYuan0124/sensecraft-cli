@@ -200,7 +200,7 @@ Never put `be_public=1` / `privacy=1` in JSON; use `app publish`.
 | `allow_commerce` | option 0/1         | yes             | commercial use flag                                                            |
 | `allow_remix`    | option 0/1         | yes             | Hub v1.2 secondary creation；用户侧「二次创作」只问这个                          |
 | `source_repo_url`| HTTPS URL          | when remix=1    | GitHub / Gitee / GitLab `owner/repo`; required when `allow_remix=1`            |
-| `images`         | image URL[]        | yes             | JPG/GIF/PNG(/WebP), **≤5 MB**/image, **max 16**, first = cover, prefer **4:3** |
+| `images`         | image URL[]        | yes             | JPG/GIF/PNG(/WebP), **≤5 MB**/image, **max 16**, first = cover, cover upload must be **4:3** or the CLI rejects it and asks to regenerate **1200×900** |
 | `license`        | text               | often with save | string                                                                         |
 | `be_public`      | 0/1/2              | lifecycle       | 0 private, 1 public (ops), 2 pending review                                    |
 

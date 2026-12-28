@@ -64,6 +64,9 @@ type FileUploadParams struct {
 	// (flash_address / muse_gadget / full_flash / build_artifact) when the
 	// parent folder is not a matched device directory.
 	DeviceID string
+	// RequireAppCoverAspect 为 true 时，应用封面必须是 4:3。
+	// 详情页按 4:3 居中裁切，非 4:3 会切掉画面边缘。模型示例图不走这条。
+	RequireAppCoverAspect bool
 }
 
 type FileUploadResult struct {
@@ -170,6 +173,15 @@ func (s FileService) UploadFile(p FileUploadParams) (FileUploadResult, error) {
 	}
 	if err := validateUploadFile(fileType, path, info.Size()); err != nil {
 		return FileUploadResult{}, err
+	}
+	// 应用封面在进 OSS 前检查比例，避免非 4:3 图上传后被详情页裁切。
+	if p.RequireAppCoverAspect {
+		if fileType != FileTypeImage {
+			return FileUploadResult{}, fmt.Errorf("app cover aspect check requires an image upload")
+		}
+		if err := validateAppCoverAspect(path); err != nil {
+			return FileUploadResult{}, err
+		}
 	}
 	if fileType == FileTypeFirmware {
 		enrichFirmwareUploadGuidance(muse)

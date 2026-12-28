@@ -69,7 +69,7 @@ Array, order matters: **index 0 is the cover** (becomes `pic_url`). Up to 16 ent
 | `file_url` | returned by `file upload --type 1 --for-app`; `null` until uploaded |
 | `role` | `cover` for index 0, `gallery` otherwise |
 
-Formats JPG/JPEG/PNG/GIF/WebP, ≤ 5 MB each, prefer 4:3. SVG is rejected by the CLI.
+Formats JPG/JPEG/PNG/GIF/WebP, ≤ 5 MB each. App cover upload must be 4:3; otherwise the CLI rejects it and the cover must be regenerated at 1200×900. SVG is rejected by the CLI.
 
 ## `deployment.blocks`
 

@@ -39,6 +39,7 @@ Write the SVG only to sensecraft-image/cover.svg.
 Do not call a cloud image model.
 
 After the SVG is written, convert it on this machine to PNG, or to JPG, GIF, or WebP. Write sensecraft-image/cover.png when the result is PNG. The user reviews that image; keep the SVG for the next edit. Uploads accept JPG, PNG, GIF, and WebP, not SVG.
+App cover upload requires 4:3. If the file is not 4:3, the CLI rejects it; regenerate a 1200×900 cover and upload again. Do not crop the rejected file.
 
 Show the image to the user and ask whether it meets the requirements (4:3, 1200×900, and the brief). Do not upload before the user chooses:
 1. Upload this image

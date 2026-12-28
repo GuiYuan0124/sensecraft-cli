@@ -6,7 +6,7 @@ Auth: **Access Key**. The China site supports SenseCraft Data only; file upload 
 
 1. Run `sensecraft-cli auth info` first.
 2. Use the correct `--type`; do not invent a file type:
-   - `1` image — **≤5 MB** (model `pic_url` and app `images[]`); JPG/JPEG/PNG/GIF/WebP; no SVG
+   - `1` image — **≤5 MB** (model `pic_url` and app `images[]`); JPG/JPEG/PNG/GIF/WebP; no SVG. App cover (`--app-id` / `--for-app`) must be **4:3**; otherwise the CLI rejects it and the cover must be regenerated at **1200×900**. Model `pic_url` is not checked for 4:3.
    - `2` generic file / model (default; **≤100 MB**)
    - `3` app (**≤100 MB**)
    - `4` firmware (**≤100 MB**)

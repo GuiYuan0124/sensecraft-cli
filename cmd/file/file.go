@@ -46,6 +46,7 @@ file_type:
 
 Size limits:
   type 1:  ≤5 MB (jpg/jpeg/png/gif/webp; no SVG)
+  app cover (--app-id / --for-app): must be 4:3; otherwise rejected, regenerate 1200x900
   type 2–6: ≤100 MB
   empty (0 B) files are rejected
   type 5 requires --flow-id
@@ -115,10 +116,11 @@ Type 4 firmware guidance:
 					return fmt.Errorf("%w; --app-id attaches the image as the app cover", err)
 				}
 				up, err := service.GetFileService(ctx).UploadFile(service.FileUploadParams{
-					Path:     path,
-					FileType: service.FileTypeImage,
-					Checksum: checksum,
-					Name:     name,
+					Path:                  path,
+					FileType:              service.FileTypeImage,
+					Checksum:              checksum,
+					Name:                  name,
+					RequireAppCoverAspect: true,
 				})
 				if err != nil {
 					return err
@@ -144,6 +146,8 @@ Type 4 firmware guidance:
 				FlowID:   flowID,
 				Name:     name,
 				DeviceID: deviceID,
+				// --for-app 的图会进入应用 images[]，第一张就是封面，详情页同样按 4:3 裁切。
+				RequireAppCoverAspect: forApp,
 			})
 			if err != nil {
 				return err
