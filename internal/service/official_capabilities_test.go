@@ -101,3 +101,36 @@ func TestBuildFlashFirmwareBlockFromReleaseWritesOfficialCapabilities(t *testing
 		t.Fatalf("official credential should be optional after import: %#v", origin)
 	}
 }
+
+func TestBuildFlashFirmwareBlockFromReleaseRejectsMissingOfficialKeys(t *testing.T) {
+	// 缺陷 APPLICA-93：官方路径在，但只声明了 EUI/DeviceKey，导入必须失败。
+	bin := []byte(strings.Repeat("E", flashMinMergedFirmwareBytes))
+	copy(bin[64:], []byte(" /deviceapi/ai-services/v1/chat/completions "))
+	dir := writeReleaseDir(t, bin, func(man map[string]any) {
+		man["precheck_fields"] = []any{
+			map[string]any{"key": "device_eui", "name": "Device EUI", "type": "string", "required": true},
+			map[string]any{"key": "device_key", "name": "Device key", "type": "string", "required": true, "secret": true},
+		}
+	})
+	rel, err := LoadEspFirmwareRelease(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = BuildFlashFirmwareBlockFromRelease(rel, "100056818", "0x0", "https://example/fw.bin", "firmware.bin", rel.BinSize)
+	if err == nil || !strings.Contains(err.Error(), "api_origin") || !strings.Contains(err.Error(), "org_id") {
+		t.Fatalf("expected missing official keys, got %v", err)
+	}
+}
+
+func TestPrivateChatCompletionsFirmwareDoesNotRequireOfficialKeys(t *testing.T) {
+	bin := []byte(strings.Repeat("E", flashMinMergedFirmwareBytes))
+	copy(bin[64:], []byte(" https://api.example.com/v1/chat/completions "))
+	dir := writeReleaseDir(t, bin, nil)
+	rel, err := LoadEspFirmwareRelease(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AssertOfficialReleaseContract(rel.Manifest.PrecheckFields, rel.BinPath); err != nil {
+		t.Fatalf("private firmware should not require official keys: %v", err)
+	}
+}
