@@ -179,6 +179,11 @@ func (s FileService) UploadFile(p FileUploadParams) (FileUploadResult, error) {
 		if err := rejectApplicationOnlyFirmwareOnMergedBoard(path, muse); err != nil {
 			return FileUploadResult{}, err
 		}
+		// 强制检查：固件里有明文秘钥（含 Muse SDK token）一律不上传。沙盒模式同样检查，因为读的是本地文件。
+		museGadget := muse != nil && muse.MuseGadget
+		if err := scanLocalFirmware(path, info.Size(), museGadget || looksLikeMuseGadgetFirmware("", filepath.Base(path))); err != nil {
+			return FileUploadResult{}, err
+		}
 	}
 
 	var checksum string

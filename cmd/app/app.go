@@ -35,6 +35,7 @@ func NewAppCmd() *cobra.Command {
 	cmd.AddCommand(newAppDeleteCmd())
 	cmd.AddCommand(newAppCloneCmd())
 	cmd.AddCommand(newAppBOMCmd())
+	cmd.AddCommand(newAppPrecheckCmd())
 	return cmd
 }
 
@@ -92,7 +93,7 @@ func newAppListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().BoolVar(&public, "public", false, "List public CodeCraft Hub apps (be_public=1)")
@@ -121,10 +122,11 @@ func newAppActivityListCmd() *cobra.Command {
 	var sandbox bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List every activity currently being held",
+		Short: "List every activity that is joinable now",
 		Long: `GET /openapi/activity/list. No Access Key.
 
-The server returns every activity currently being held. This command does not filter that set again.
+The server returns every published activity. This command keeps only activities
+that are joinable now: start_time <= current time <= end_time.
 start_time and end_time are converted to UTC, for example 2026-10-18T16:00:00Z.
 
 { "count": N, "list": [ { activity_id, name, guide_url, start_time, end_time } ] }
@@ -196,7 +198,7 @@ from the published snapshot).`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "Application id (required)")
@@ -364,7 +366,7 @@ func newAppCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "app_name (max 60)")
@@ -400,11 +402,10 @@ Rejects user JSON be_public=1 / privacy=1.
 --activity-id joins an activity (positive integer, sent as a JSON number).
 Omit it, or pass an empty value, to leave existing activity tags unchanged.
 If a successful activity list does not include the id, update_app is not sent.
-That check uses the server list of activities that have not ended.
-When --activity-id is set and the JSON omits allow_clone, CLI sets allow_clone
-to 1 unless the sketch is already 1.
+That check keeps only activities that are joinable now.
+Joining an activity does not change remix or commerce flags.
 --cancel-activity-id leaves an activity (positive integer, sent as a JSON number).
-It does not change allow_clone and is not checked against the ongoing list.
+It is not checked against the ongoing list.
 The same id cannot be both joined and cancelled in one update.
 tags in JSON is ignored and is not sent.
 
@@ -447,7 +448,7 @@ Lifecycle (matches Console edit.vue / list.vue):
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -498,7 +499,8 @@ Under review (be_public=2): refused. Use app withdraw to unlock editing.`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// 发布回包若带应用详情，也不再把已下架的 allow_clone 打给调用方。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -536,7 +538,8 @@ review. An app under review (be_public=2) uses: app withdraw --id <id> --yes`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// 下架回包若带应用详情，也不再把已下架的 allow_clone 打给调用方。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -569,7 +572,7 @@ func newAppCloneCmd() *cobra.Command {
 		Short: "Clone an app into my apps (L2: --yes)",
 		Long: `POST /flow/app/v3/clone_app.
 
-Refuses when the source allow_clone is 0. Without --name the new name is
+Refuses when the source app cannot be cloned. Without --name the new name is
 Clone_ plus the first 54 characters of the source name.
 Does not copy be_public and does not publish.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -586,7 +589,7 @@ Does not copy be_public and does not publish.`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "Source app_id (required)")
@@ -617,7 +620,8 @@ func newAppIDYesCmd(use, short, long string, run func(ctx cmdctx.AICmdContext, i
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// withdraw 等生命周期回包若带应用详情，去掉已下架字段。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -650,7 +654,7 @@ func newAppDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -716,7 +720,8 @@ func newAppBOMListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			// ListBOM 来自 view_app，对外同样去掉已下架的 allow_clone。
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -754,7 +759,7 @@ Custom row: omit id; name, quantity, note, buy_url`,
 			if err != nil {
 				return err
 			}
-			return ctx.PrintRawData(data)
+			return ctx.PrintRawData(service.OmitRetiredAllowClone(data))
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "app_id (required)")
@@ -763,5 +768,67 @@ Custom row: omit id; name, quantity, note, buy_url`,
 	cmd.Flags().BoolVar(&sandbox, "sandbox", false, "Sandbox mode")
 	_ = cmd.MarkFlagRequired("id")
 	_ = cmd.MarkFlagRequired("from-json")
+	return cmd
+}
+
+// newAppPrecheckCmd 发布/上传前离线自检：扫已知明文密钥形态，并返回 AI 自检提示词。
+// 规则层拦常见写法；完整覆盖依赖 Skill/Agent 按结果里的 ai_prompt 检查。
+// 不校验场景枚举、不在 CLI 内调 LLM。不需要 Access Key。
+// --emit-ai-prompt 只打印提示词正文，不跑规则扫描。
+func newAppPrecheckCmd() *cobra.Command {
+	var (
+		manifest     string
+		bins         []string
+		apply        bool
+		emitAIPrompt bool
+	)
+	cmd := &cobra.Command{
+		Use:   "precheck",
+		Short: "Publish precheck: plaintext secrets → precheck_fields (offline)",
+		Long: `Scan a local Hub manifest (and optional firmware .bin) before upload/publish.
+
+Rules: known secret shapes (e.g. mgst_, sk-, api_key=, amap/gaode keys, long hex),
+secret-ish field names → precheck_fields, secret fields must not set default.
+On hit: fails with JSON findings. Results also include ai_prompt for Agent follow-up
+(rules alone are incomplete). --emit-ai-prompt prints only that prompt text.
+
+Never prints secret values. Does not patch binaries — recompile without plaintext.
+Does not validate scene ids. No LLM inside CLI.
+
+Examples:
+  sensecraft-cli app precheck --manifest codecraft-app.json
+  sensecraft-cli app precheck --manifest codecraft-app.json --bin firmware.bin
+  sensecraft-cli app precheck --manifest codecraft-app.json --apply-suggestions
+  sensecraft-cli app precheck --manifest codecraft-app.json --emit-ai-prompt`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if emitAIPrompt {
+				// 只吐提示词：给 Agent 直接读，不混 JSON、不因规则命中非零退出。
+				fmt.Fprint(cmd.OutOrStdout(), service.SecretLeakAIPrompt(manifest, bins))
+				return nil
+			}
+			res, err := service.RunPublishPrecheck(service.PublishPrecheckOptions{
+				ManifestPath:     manifest,
+				BinPaths:         bins,
+				ApplySuggestions: apply,
+			})
+			if err != nil {
+				return err
+			}
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(res); err != nil {
+				return err
+			}
+			if !res.OK {
+				return fmt.Errorf("publish precheck failed (%d finding(s)); remove plaintext secrets and declare precheck_fields", len(res.Findings))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&manifest, "manifest", "", "Path to codecraft-app.json (required)")
+	cmd.Flags().StringArrayVar(&bins, "bin", nil, "Firmware .bin to scan for embedded plaintext secrets (repeatable)")
+	cmd.Flags().BoolVar(&apply, "apply-suggestions", false, "Write suggested precheck_fields into the manifest (no secret values)")
+	cmd.Flags().BoolVar(&emitAIPrompt, "emit-ai-prompt", false, "Print only the AI secret self-check prompt (no rule scan JSON)")
+	_ = cmd.MarkFlagRequired("manifest")
 	return cmd
 }

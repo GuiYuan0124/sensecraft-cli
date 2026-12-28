@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -19,12 +20,13 @@ func TestDueFetchesAndThenStaysQuiet(t *testing.T) {
 	var calls int
 	stubFetch(t, func(context.Context) ([]Item, error) {
 		calls++
+		now := time.Now()
 		return []Item{{
 			ID:        "1",
 			Name:      "测试活动",
 			GuideURL:  "https://example.com/activity/guide",
-			StartTime: "1792339200",
-			EndTime:   "1795190399",
+			StartTime: strconv.FormatInt(now.Add(-time.Hour).Unix(), 10),
+			EndTime:   strconv.FormatInt(now.Add(10*24*time.Hour).Unix(), 10),
 		}}, nil
 	})
 
@@ -37,7 +39,11 @@ func TestDueFetchesAndThenStaysQuiet(t *testing.T) {
 		t.Fatalf("calls=%d", calls)
 	}
 	text := Format(got)
-	want := "Notice: SenseCraft AI is hosting the 测试活动 activity from October 19 to November 20. You can take part by creating and publishing apps, or draw inspiration from other developers. Visit https://example.com/activity/guide to learn more and join in."
+	startDay, endDay, ok := formatActivityRange(got[0].StartTime, got[0].EndTime)
+	if !ok {
+		t.Fatalf("range start=%s end=%s", got[0].StartTime, got[0].EndTime)
+	}
+	want := "Notice: SenseCraft AI is hosting the 测试活动 activity from " + startDay + " to " + endDay + ". You can take part by creating and publishing apps, or draw inspiration from other developers. Visit https://example.com/activity/guide to learn more and join in."
 	if text != want {
 		t.Fatalf("format=%q", text)
 	}
@@ -68,9 +74,12 @@ func TestDueSkipsDismissedAndEmptyList(t *testing.T) {
 	t.Setenv(envNoNotify, "")
 
 	stubFetch(t, func(context.Context) ([]Item, error) {
+		now := time.Now()
+		start := strconv.FormatInt(now.Add(-time.Hour).Unix(), 10)
+		end := strconv.FormatInt(now.Add(24*time.Hour).Unix(), 10)
 		return []Item{
-			{ID: "1", Name: "已拒绝", GuideURL: "https://example.com/a"},
-			{ID: "2", Name: "新活动", DescriptionURL: "https://example.com/b"},
+			{ID: "1", Name: "已拒绝", GuideURL: "https://example.com/a", StartTime: start, EndTime: end},
+			{ID: "2", Name: "新活动", DescriptionURL: "https://example.com/b", StartTime: start, EndTime: end},
 		}, nil
 	})
 

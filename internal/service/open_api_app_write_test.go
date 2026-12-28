@@ -10,8 +10,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"sensecraft-cloud-terminal/internal/app"
 	"sensecraft-cloud-terminal/internal/client"
@@ -149,7 +151,7 @@ func TestCreateAppFromJSONReturnsIdentityInSandbox(t *testing.T) {
 	})
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.json")
-	payload := `{"app_name":"Sandbox Full","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"images":["https://example.invalid/a.jpg"]}`
+	payload := `{"app_name":"Sandbox Full","excerpt":"hi","scene":"5","allow_clone":1,"allow_commerce":0,"source_repo_url":"https://github.com/seeed/demo","images":["https://example.invalid/a.jpg"]}`
 	if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +168,9 @@ func TestCreateAppFromJSONReturnsIdentityInSandbox(t *testing.T) {
 	}
 	if m["console_url"] == nil || m["detail_url"] == nil {
 		t.Fatalf("missing console links: %#v", m)
+	}
+	if _, ok := m["allow_clone"]; ok {
+		t.Fatalf("create result must not include retired allow_clone: %#v", m)
 	}
 }
 
@@ -189,6 +194,9 @@ func TestMergeAppInfoFromExisting(t *testing.T) {
 	}
 	if body["excerpt"] != "Keep me" {
 		t.Fatalf("excerpt not merged: %#v", body["excerpt"])
+	}
+	if _, ok := body["allow_clone"]; ok {
+		t.Fatalf("retired allow_clone must not be merged back: %#v", body)
 	}
 	if body["scene"] != "1" {
 		t.Fatalf("scene not stringified: %#v", body["scene"])
@@ -767,7 +775,12 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 		case enum.AIApiPathAppView:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"}},
+				"data": map[string]any{
+					"app_id": "11619", "be_public": 0, "excerpt": "keep", "tags": []any{"old"},
+					// 参赛不再改 allow_clone，也不再要求源码仓；allow_remix 默认关。
+					"allow_remix":     0,
+					"source_repo_url": "",
+				},
 			})
 		case enum.AIApiPathAppUpdate:
 			rawBody, _ = io.ReadAll(r.Body)
@@ -799,6 +812,10 @@ func TestUpdateAppSendsNumericActivityIDAndDropsTags(t *testing.T) {
 	}
 	if body["excerpt"] != "new" {
 		t.Fatalf("excerpt: %#v", body["excerpt"])
+	}
+	// 参赛只提交 activity_id，不能再顺手把 allow_clone 改成 1。
+	if _, ok := body["allow_clone"]; ok {
+		t.Fatalf("contest join must not change allow_clone: %#v", body)
 	}
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -885,12 +902,19 @@ func TestUpdateAppActivityFlagOnly(t *testing.T) {
 		case enum.AIApiPathAppView:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"app_id": "11619", "be_public": 0, "excerpt": "keep", "allow_clone": 1},
+				"data": map[string]any{
+					"app_id": "11619", "be_public": 0, "excerpt": "keep", "allow_clone": 1,
+					"source_repo_url": "https://github.com/seeed/demo",
+				},
 			})
 		case enum.AIApiPathActivityList:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"list": []any{map[string]any{"activity_id": "12", "name": "Open"}}},
+				"data": map[string]any{"list": []any{map[string]any{
+					"activity_id": "12", "name": "Open",
+					"start_time": strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10),
+					"end_time":   strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10),
+				}}},
 			})
 		case enum.AIApiPathAppUpdate:
 			rawBody, _ = io.ReadAll(r.Body)
@@ -922,7 +946,10 @@ func TestUpdateAppSurfacesExpiredActivity(t *testing.T) {
 		case enum.AIApiPathAppView:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"app_id": "11619", "be_public": 0},
+				"data": map[string]any{
+					"app_id": "11619", "be_public": 0, "allow_clone": 0,
+					"source_repo_url": "https://github.com/seeed/demo",
+				},
 			})
 		case enum.AIApiPathAppUpdate:
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -941,7 +968,7 @@ func TestUpdateAppSurfacesExpiredActivity(t *testing.T) {
 	}
 }
 
-func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
+func TestUpdateAppContestDoesNotChangeAllowCloneAndRejectsMissingActivity(t *testing.T) {
 	var updateCalls int
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -954,12 +981,25 @@ func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
 					"allow_clone": 0, "app_name": "Demo", "scene": "5",
 					"allow_commerce": 0, "images": []any{"https://example.invalid/a.png"},
 					"license": "", "author": "me",
+					// 参赛不再改 allow_clone / allow_remix；源码仓沿用草稿已有地址。
+					"source_repo_url": "https://github.com/seeed/demo",
 				},
 			})
 		case enum.AIApiPathActivityList:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]any{"list": []any{map[string]any{"activity_id": "3", "name": "Open", "tag_ids": []any{"1"}}}},
+				"data": map[string]any{"list": []any{
+					map[string]any{
+						"activity_id": "3", "name": "Open", "tag_ids": []any{"1"},
+						"start_time": strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10),
+						"end_time":   strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10),
+					},
+					map[string]any{
+						"activity_id": "9", "name": "Ended",
+						"start_time": strconv.FormatInt(time.Now().Add(-48*time.Hour).Unix(), 10),
+						"end_time":   strconv.FormatInt(time.Now().Add(-24*time.Hour).Unix(), 10),
+					},
+				}},
 			})
 		case enum.AIApiPathAppUpdate:
 			updateCalls++
@@ -981,8 +1021,12 @@ func TestUpdateAppContestSetsAllowCloneAndRejectsMissingActivity(t *testing.T) {
 	if _, err := s.UpdateApp(AppUpdateParams{AppID: "11619", Yes: true, ActivitySet: true, ActivityID: "3"}); err != nil {
 		t.Fatal(err)
 	}
-	if body["allow_clone"] != float64(1) || body["activity_id"] != float64(3) {
+	if body["activity_id"] != float64(3) {
 		t.Fatalf("body=%#v", body)
+	}
+	// Hub 创作页已下架该问答，参赛不得再把 allow_clone 写成 1。
+	if _, ok := body["allow_clone"]; ok {
+		t.Fatalf("contest join must not change allow_clone: %#v", body)
 	}
 }
 

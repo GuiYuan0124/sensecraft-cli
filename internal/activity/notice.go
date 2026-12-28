@@ -1,6 +1,6 @@
 // Package activity reminds the user about ongoing SenseCraft activities.
-// The list endpoint needs no Access Key. A missing parameter list is the
-// activities that have not ended, so the CLI does not filter start and end times.
+// The list endpoint needs no Access Key. The server list now returns every
+// published activity, so reminders keep only activities that are joinable now.
 package activity
 
 import (
@@ -140,11 +140,40 @@ func Due(now time.Time) []Item {
 	if st == nil {
 		return nil
 	}
-	items := visible(st)
+	items := filterJoinableItems(visible(st), now)
 	if len(items) == 0 {
 		return nil
 	}
 	return items
+}
+
+// filterJoinableItems 只留下当前可参赛的活动。
+// 提醒不能把未开始或已结束的活动当成正在举办。
+func filterJoinableItems(items []Item, now time.Time) []Item {
+	out := make([]Item, 0, len(items))
+	sec := now.Unix()
+	for _, it := range items {
+		start, okStart := parseActivityUnix(it.StartTime)
+		end, okEnd := parseActivityUnix(it.EndTime)
+		if !okStart || !okEnd {
+			continue
+		}
+		if start <= sec && end >= sec {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func parseActivityUnix(raw string) (int64, bool) {
+	n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	if n > 1e12 {
+		n = n / 1000
+	}
+	return n, true
 }
 
 // MarkShown records that the reminder was printed.

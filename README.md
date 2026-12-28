@@ -318,9 +318,14 @@ Supported SKUs:
 | `blank_device` | Blank Device |
 | `xiao` | XIAO |
 | `grove_vision_ai` | Grove Vision AI V2 |
+| `codecraft_hardware` | codecraft-hardware (the dev kit used by the CodeCraft Hub app plaza) |
+
+If the server does not support the SKU, it returns `API error code=11202: Request parameters are invalid`.
 
 ```bash
 sensecraft-cli device devkit create --sku xiao --name "My XIAO kit"
+# When creating a dev kit to connect to the CodeCraft Hub app plaza, use codecraft_hardware
+sensecraft-cli device devkit create --sku codecraft_hardware --name "My app plaza kit"
 ```
 
 #### `device devkit key`
@@ -457,7 +462,7 @@ For an app never published, `app view --id <id>` returns only its name. Read the
 
 `file upload --name <file-name>` is the name sent to the server. The filename used to download the file is the object name in the returned `file_url`. A name specified for the upload is not necessarily that download name.
 
-`app activity list` returns every activity currently being held, with `count` equal to the number of rows in `list`.
+`app activity list` returns every activity that is joinable now, with `count` equal to the number of rows in `list`.
 
 ## Advanced
 

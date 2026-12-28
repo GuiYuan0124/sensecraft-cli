@@ -243,9 +243,23 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 		if err := ValidateDeploymentBlocks(extra); err != nil {
 			return nil, err
 		}
+		// 先于任何写请求做固件秘钥强制检查，避免先 create 出空壳再失败。
+		if err := s.rejectFirmwareLeaksInBody(extra); err != nil {
+			return nil, err
+		}
 		if scene := stringFromMap(extra, "scene"); scene != "" {
 			if err := s.validateAppSceneID(scene); err != nil {
 				return nil, err
+			}
+		}
+		// 创建前尽早拦截：payload 已写 allow_remix=1 却缺源码仓时，避免先 create 出空壳再失败。
+		// 与平台内 allow_clone 无关；参赛也不再改这个字段。
+		if allowCloneIsOne(extra["allow_remix"]) {
+			raw, touched := extra["source_repo_url"]
+			if repo, apply, err := resolveSourceRepoForSave(extra["allow_remix"], raw, touched, nil); err != nil {
+				return nil, err
+			} else if apply {
+				extra["source_repo_url"] = repo
 			}
 		}
 	}
@@ -266,17 +280,18 @@ func (s AppService) CreateApp(p AppCreateParams) (json.RawMessage, error) {
 	if extra == nil {
 		// create_app often returns only app_id. Keep the name we sent so the
 		// detail link still gets the title slug.
-		return attachCompileNotes(s.withAppConsoleURL(ensureAppIdentity(created, appID, name)), notes), nil
+		return OmitRetiredAllowClone(attachCompileNotes(s.withAppConsoleURL(ensureAppIdentity(created, appID, name)), notes)), nil
 	}
 	// A just-created app has no sketch yet. view_sketch=1 returns 11306
 	// ("Not Found the resources"); still write the rest of the payload.
-	updated, err := s.applyAppPatch(appID, extra, true)
+	// 创建前已对 extra 做过固件秘钥检查，后续写入不再重复下载固件。
+	updated, err := s.applyAppPatchChecked(appID, extra, true, true)
 	if err != nil {
 		return nil, fmt.Errorf("created app_id=%s but update failed: %w", appID, err)
 	}
 	// aiserver update_app often returns {} / null — never drop the known app_id
 	// (Agents would retry create and spawn duplicates).
-	return attachCompileNotes(s.withAppConsoleURL(finalizeAppCreateResult(created, updated, appID, name)), notes), nil
+	return OmitRetiredAllowClone(attachCompileNotes(s.withAppConsoleURL(finalizeAppCreateResult(created, updated, appID, name)), notes)), nil
 }
 
 // finalizeAppCreateResult prefers an update body that still carries identity;
@@ -391,8 +406,11 @@ type AppUpdateParams struct {
 // (same idea as model update merge). Do not merge be_public — visibility is
 // publish/unpublish only.
 var appInfoMergeKeys = []string{
-	"app_name", "excerpt", "scene", "allow_clone", "allow_commerce",
+	"app_name", "excerpt", "scene", "allow_commerce",
 	"images", "license", "author",
+	// Hub v1.2：二次创作开关 + 源码仓。allow_clone 已从创作侧下架，稀疏更新不再回填。
+	"allow_remix",
+	"source_repo_url",
 }
 
 func (s AppService) UpdateApp(p AppUpdateParams) (json.RawMessage, error) {
@@ -433,7 +451,7 @@ func (s AppService) UpdateApp(p AppUpdateParams) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return attachCompileNotes(updated, notes), nil
+	return OmitRetiredAllowClone(attachCompileNotes(updated, notes)), nil
 }
 
 func (s AppService) AttachCoverImage(appID, fileURL string, yes bool) (json.RawMessage, error) {
@@ -566,6 +584,12 @@ func attachCompileNotes(data json.RawMessage, notes *AppDocCompileResult) json.R
 }
 
 func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissingSnapshot bool) (json.RawMessage, error) {
+	return s.applyAppPatchChecked(appID, body, allowMissingSnapshot, false)
+}
+
+// applyAppPatchChecked 是 applyAppPatch 的实现。firmwareScanned 为 true 表示调用方已经做过固件秘钥检查
+// （CreateApp 在创建空壳前已扫过），这里不再重复下载同一份固件。
+func (s AppService) applyAppPatchChecked(appID string, body map[string]any, allowMissingSnapshot, firmwareScanned bool) (json.RawMessage, error) {
 	if err := rejectForbiddenPublicFlags(body); err != nil {
 		return nil, err
 	}
@@ -575,6 +599,12 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 	}
 	if err := ValidateDeploymentBlocks(body); err != nil {
 		return nil, err
+	}
+	// 固件秘钥强制检查：只检查本次请求带上的 flash-firmware 块，只改文案的更新不会触发下载。
+	if !firmwareScanned {
+		if err := s.rejectFirmwareLeaksInBody(body); err != nil {
+			return nil, err
+		}
 	}
 	if raw, ok := body["materials"]; ok {
 		if err := validateAppMaterials(raw); err != nil {
@@ -594,9 +624,12 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 		}
 	}
 	body["app_id"] = appID
-	userSetAllowClone := false
-	if _, ok := body["allow_clone"]; ok {
-		userSetAllowClone = true
+	// 合并前记录是否显式改了源码仓，避免 merge 回填后误判为「本次已传」。
+	userSetSourceRepo := false
+	var patchSourceRepo any
+	if raw, ok := body["source_repo_url"]; ok {
+		userSetSourceRepo = true
+		patchSourceRepo = raw
 	}
 
 	existing, err := s.loadExistingApp(appID)
@@ -616,15 +649,23 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 		if err := s.rejectInactiveActivity(n); err != nil {
 			return nil, err
 		}
-		// Contest entry on the web also writes allow_clone=1 when it is not already 1.
-		// An explicit allow_clone in this JSON is left alone.
-		if !userSetAllowClone && !allowCloneIsOne(existing["allow_clone"]) {
-			body["allow_clone"] = 1
-		}
+		// Hub v1.2 创作页已下架「允许其他人复制」，参赛只挂活动。
 	}
 
 	if patchTouchesAppInfo(body) {
 		mergeAppInfoFromExisting(body, existing)
+	}
+
+	// Hub v1.2：按 allow_remix 校验/规范化 source_repo_url。
+	effectiveAllowRemix := body["allow_remix"]
+	if _, ok := body["allow_remix"]; !ok {
+		effectiveAllowRemix = existing["allow_remix"]
+	}
+	existingRepo := existing["source_repo_url"]
+	if repo, apply, err := resolveSourceRepoForSave(effectiveAllowRemix, patchSourceRepo, userSetSourceRepo, existingRepo); err != nil {
+		return nil, err
+	} else if apply {
+		body["source_repo_url"] = repo
 	}
 
 	// Console info save: published apps keep be_public=1 while writing the sketch.
@@ -637,6 +678,8 @@ func (s AppService) applyAppPatch(appID string, body map[string]any, allowMissin
 			return nil, err
 		}
 	}
+	// 合并回填之后再丢掉，避免旧草稿把已下架字段重新写回 update_app。
+	dropRetiredAllowClone(body)
 	data, err := s.client.Post(enum.AIApiPathAppUpdate, body)
 	if err != nil {
 		if errors.Is(err, client.ErrSandboxMode) {
@@ -697,7 +740,7 @@ func normalizeAppActivityID(body map[string]any) (tagsDropped bool, err error) {
 // cancel_activity_id is optional. Missing, null, or blank leaves the key unset.
 // A present value must be a positive integer and is sent as a JSON number.
 // Unlike activity_id, it is not checked against the ongoing activity list and
-// does not change allow_clone.
+// does not change other permission fields.
 func normalizeAppCancelActivityID(body map[string]any) error {
 	if body == nil {
 		return nil

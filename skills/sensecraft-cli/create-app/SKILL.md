@@ -44,19 +44,28 @@ Keep concise evidence and open decisions in `.sensecraft/<manifest-stem>.review.
 
 Read the applicable references in the table **before** doing each part. Build evidence-backed candidates first; serialize after material decisions are resolved.
 
-**App information.** Read [app-fields.md](../references/app-fields.md) in full before synthesizing these fields, including its activity selection guidance. Keep the project's name unless the user chooses a change. Write an excerpt for the intended reader: what it does, who uses it, and the useful outcome. Propose a scene label and its real ID from `app_scenarios_array`. Preserve known choices for `allow_clone` and `allow_commerce`; if unknown, ask rather than inherit template defaults or infer permissions from the license. Resolve author from the authenticated account when established; identify the project license separately. Inspect cover/gallery candidates and keep their order explicit. No cover is allowed for a private draft; note the publishing requirement.
+**App information.** Read [app-fields.md](../references/app-fields.md) in full before synthesizing these fields, including its activity selection guidance. Keep the project's name unless the user chooses a change. Write an excerpt for the intended reader: what it does, who uses it, and the useful outcome. Propose a scene label and its real ID from `app_scenarios_array` (`sensecraft-cli model constants`). Preserve known choices for `allow_commerce`, `allow_remix`, and `source_repo_url`; if unknown, ask rather than inherit template defaults or infer permissions from the license. When `allow_remix=1`, require a valid HTTPS GitHub/Gitee/GitLab `owner/repo` URL. Resolve author from the authenticated account when established; identify the project license separately. Inspect cover/gallery candidates and keep their order explicit. No cover is allowed for a private draft; note the publishing requirement.
 
 **Activity participation.** Whether to join, and which activity, is the user's decision: present the candidates from discovery with a recommendation and ask. Follow [app-fields.md § Activity selection](../references/app-fields.md#activity-selection-during-app-authoring). Record the user's selection in `info.activity_id` and the rationale in the review.
 
 **Deployment.** Read all of [tool-blocks.md](../references/tool-blocks.md), then map the complete first-time user journey to its supported blocks. For each action, record prerequisites, the chosen tool, verified config/artifact source, and the observable result. Inspect real artifact existence, target/architecture, build configuration, and required runtime inputs. A firmware file does not establish a model-deploy step; source code alone does not establish a flashable image. Place each tool directly after its instructions in a flat `deployment.blocks` array.
 
-**Firmware / Muse / address (required before uploading or writing `flash-firmware`).** The CLI does **not** generate firmware. It tells you, for each Hub-supported device’s **default `flash_address`**, **what shape of binary to upload**. Run:
+**Firmware / Muse / address (required before uploading or writing `flash-firmware`).** The CLI does **not** generate firmware. It tells you, for each Hub-supported device’s **default `flash_address`**, **what shape of binary to upload**. Commands: [firmware-commands.md](../references/firmware-commands.md). Run:
 
 ```bash
 sensecraft-cli firmware advise --list
 sensecraft-cli firmware advise --device-id <SKU>
 # or: sensecraft-cli firmware advise --name sticky
 ```
+
+If the project already has a codecraft ESP release directory (`firmware.bin` + `manifest.json`), prefer importing it instead of hand-building the block:
+
+```bash
+sensecraft-cli firmware import-release --path <release-dir> --device-id <Hub-SKU>
+# optional: --upload --checksum
+```
+
+If the firmware calls an official Device API, `app-config.json` must declare `api_origin`, `device_eui`, `device_key` and `org_id`. Keep those four keys optional for the Hub web user. `firmware import-release` fails when any of them is missing. Do not ask the installer to type official credentials, and do not hand-build a flash block that drops those keys.
 
 Follow `rule` + `upload_guide` (`upload_what` / `do_not_upload` / recommended name / Muse flags). Same data is on `app blocks` → `flash-firmware.device_defaults` (offline) and [tool-blocks.md](../references/tool-blocks.md). **Pick the file that matches the default address — do not invent an address to match a random `.bin`.**
 
@@ -72,7 +81,9 @@ Resolve SKU via `app bom search` / BOM. Muse OFF unless the user explicitly want
 | **`0x10000`** (ordinary XIAO application package) | **Application** `.bin` (name/URL often contains `application`) | Merged `0x0` unless user asked for full image |
 | **Muse Gadget** (user chooses Muse on a Muse SKU) | **`muse-gadget.bin` only** | Companion bootloader/partition files; writing `flash_address: "0x20000"` |
 
-If Muse is requested: upload the device folder (`--type 4`) or `muse-gadget.bin`, set `muse_gadget: true`, `full_flash: false`, keep the **device default** address (not `0x20000`). If Muse is not requested on a Muse-capable SKU: upload the non-Muse row above and set `full_flash: true` for Sticky/Indicator/1.47 (**must** keep true); **Watcher must keep `full_flash: false`**; E100x may set false only when intentional.
+If Muse is requested: upload the device folder (`--type 4`) or `muse-gadget.bin`, set `muse_gadget: true`, `full_flash: false`, keep the **device default** address (not `0x20000`), and declare the SDK token parameter in `precheck_fields` (`sdk_token`, `secret: true`, `required: true`, no value) — see [tool-blocks.md](../references/tool-blocks.md) "Muse SDK token". Without that declaration the site cannot offer the token input. **Never compile the SDK token into the firmware** (no `sdkconfig.sdk_token` fragment, no `CONFIG_GADGET_SDK_TOKEN`): `file upload --type 4`, `app create` and `app update` refuse a firmware containing it. Do not hand-write `post_flash_config` for Muse: `app create` / `app update` fill it from the app-config embedded in the firmware, and reject a mismatch.
+
+A new Muse build must embed that app-config before upload. The stock Muse Gadget SDK does not. From a local `codecraft-ai-hardware` checkout, run `python3 platforms/esp-idf/muse_gadget/integrate.py <muse-sdk>` and then `python3 platforms/esp-idf/muse_gadget/integrate.py --check <muse-sdk>`, rebuild `muse-gadget.bin`, and upload only that rebuilt image. If the image has no embedded app-config, stop: do not upload it and do not treat the legacy `>sdk_token=` fallback as success. Already published old Muse apps are left unchanged. If Muse is not requested on a Muse-capable SKU: upload the non-Muse row above and set `full_flash: true` for Sticky/Indicator/1.47 (**must** keep true); **Watcher must keep `full_flash: false`**; E100x may set false only when intentional.
 
 ### B. Map the file you upload into config
 
@@ -121,9 +132,11 @@ Read [content-review.md](references/content-review.md) before drafting copy and 
 
 ```bash
 python3 <this-skill-dir>/assets/validate_manifest.py <manifest> --scene-ids <comma-separated-ids-from-model-constants>
+sensecraft-cli app precheck --manifest <manifest>
+# optional: --bin <firmware.bin>   # optional: --apply-suggestions
 ```
 
-Fix format violations before any upload or app write. This validator does **not** prove factual accuracy, catalog identity, tool compatibility, or deployability. Review its warnings: planned uploads may remain pending until the next stage; missing deployment artifacts/configs remain blockers to a deployable result.
+Fix format violations and precheck findings before any upload or app write. The Python validator checks shape (including `precheck_fields`). `app precheck` rule scan only catches known secret shapes; also follow the returned `ai_prompt` (or `app precheck --emit-ai-prompt`) to inspect config, firmware-embedded plaintext, source/config files, and app copy for hardcoded secrets before upload. Neither proves factual accuracy, catalog identity, tool compatibility, or deployability. Review warnings: planned uploads may remain pending until the next stage; missing deployment artifacts/configs remain blockers to a deployable result.
 
 Update the review notes with corrections, evidence, remaining gaps, and readiness. Show the user the final name/excerpt, permission choices, activity name/ID and rationale or reason for no activity, ordered deployment actions and tools, BOM including custom/unverified status, selected assets, manifest path, and whether required deployment inputs are complete. Link the local manifest and review for full inspection. If all decisions are settled and creation is authorized, proceed without demanding another confirmation. An upload of a knowingly incomplete draft needs the user's choice of that outcome.
 
@@ -131,7 +144,7 @@ Update the review notes with corrections, evidence, remaining gaps, and readines
 
 1. Read the upload references. Recheck auth/environment and that selected files still match their reviewed hashes. If auth is missing, use the split flow in [`../SKILL.md`](../SKILL.md). Do not run bare `auth init`. Upload only reviewed assets; reuse unchanged URLs. Images: `file upload --path <image> --type 1 --for-app`. Firmware: `--type 4`. Other artifacts: select the actual type/flags from the reference. App images use at most 16 JPG/JPEG/PNG/GIF/WebP files, each ≤5 MB; other artifacts are ≤100 MB.
 
-   For Muse Gadget, upload the application image built as `muse-gadget.bin` and linked at `0x20000`. Give each app its own requested name:
+   For Muse Gadget, confirm the local SDK was integrated (`integrate.py --check`) and upload the rebuilt application image `muse-gadget.bin`, linked at `0x20000`. If `--check` fails or the image has no embedded app-config, rebuild after integration and do not upload the old image. Give each app its own requested name:
 
    ```bash
    sensecraft-cli file upload --path <build-dir>/muse-gadget.bin --type 4 --name <project>-muse-gadget.bin

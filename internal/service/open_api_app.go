@@ -273,13 +273,16 @@ func sandboxAppView(p AppViewParams) json.RawMessage {
 	if p.ViewSketch {
 		sketch = 1
 	}
-	raw, _ := json.Marshal(map[string]any{
+	allowClone := sandboxAllowClone(p.AppID)
+	view := map[string]any{
 		"app_id":         p.AppID,
 		"app_name":       "Sandbox Vision App",
 		"excerpt":        "Sandbox application detail",
 		"scene":          1,
-		"allow_clone":    sandboxAllowClone(p.AppID),
+		"allow_clone":    allowClone,
 		"allow_commerce": 0,
+		// sandbox 默认不开启二次创作；需要源码仓的用例显式传 allow_remix
+		"allow_remix": 0,
 		"images": []any{
 			map[string]any{"url": "https://example.invalid/sandbox-cover.jpg"},
 		},
@@ -289,7 +292,9 @@ func sandboxAppView(p AppViewParams) json.RawMessage {
 		"is_sketch":  sketch,
 		"deployment": map[string]any{"blocks": sandboxRecameraAppBlocks(p.AppID)},
 		"materials":  []any{},
-	})
+		"source_repo_url": "",
+	}
+	raw, _ := json.Marshal(view)
 	return raw
 }
 

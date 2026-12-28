@@ -313,9 +313,14 @@ sensecraft-cli device sim --iccid 89860000000000000000
 | `blank_device` | Blank Device |
 | `xiao` | XIAO |
 | `grove_vision_ai` | Grove Vision AI V2 |
+| `codecraft_hardware` | codecraft-hardware（CodeCraft Hub 应用广场使用的开发套件） |
+
+服务端不支持该 SKU 时，返回 `API error code=11202: Request parameters are invalid`。
 
 ```bash
 sensecraft-cli device devkit create --sku xiao --name "我的 XIAO 套件"
+# 创建开发套件并接入 CodeCraft Hub 应用广场时，使用 codecraft_hardware
+sensecraft-cli device devkit create --sku codecraft_hardware --name "我的应用广场套件"
 ```
 
 #### `device devkit key`
@@ -452,7 +457,7 @@ sensecraft-cli data chart --eui 0123456789ABCDEF --interval 60 --time-start 1700
 
 `file upload --name <文件名>` 是发给服务器的文件名。下载时用的是返回的 `file_url` 里的对象名。上传时指定的名字不一定就是这个下载名。
 
-`app activity list` 返回当前还在举办的全部活动，`count` 等于 `list` 的条数。
+`app activity list` 返回当前可参赛的活动，`count` 等于 `list` 的条数。服务端 list 会带上未开始和已结束的已发布活动，CLI 会按开始/结束时间再过滤一次。
 
 ## 进阶
 

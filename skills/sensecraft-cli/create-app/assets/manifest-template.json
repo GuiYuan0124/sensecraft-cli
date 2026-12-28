@@ -13,8 +13,9 @@
     "scene": "",
     "license": "",
     "author": "",
-    "allow_clone": null,
     "allow_commerce": null,
+    "allow_remix": null,
+    "source_repo_url": null,
     "activity_id": null
   },
   "images": [],

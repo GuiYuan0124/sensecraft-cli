@@ -33,17 +33,28 @@ Integer, currently `1`. Optional backward-compatible fields such as `info.activi
 | `scene` | string id from `app_scenarios_array` (`sensecraft-cli model constants`) |
 | `license` | string, may be `""` |
 | `author` | string; use the authenticated account when established, or an explicitly chosen author; otherwise `""`. Do not invent an account from `auth info` |
-| `allow_clone` | integer `0` or `1` only in the canonical manifest; no implicit default |
+| `allow_remix` | integer `0` or `1`; Hub v1.2 secondary creation switch — this is the user-facing “允许二次创作” flag |
 | `allow_commerce` | integer `0` or `1` only in the canonical manifest; no implicit default |
+| `source_repo_url` | HTTPS source repo when `allow_remix=1` (required then). Hosts: `github.com` / `gitee.com` / `gitlab.com` only; path exactly `owner/repo`; strip `www.` / trailing slash / `.git`; reject userinfo/query/hash. `null`/absent only when remix is off. See [app-fields.md](../../references/app-fields.md) |
 | `activity_id` | optional positive integer from the current `app activity list`, within the CLI's int64 range. `null`/absent means no join selected for a new app; never use `0` or a string |
 
 Full field compliance: [../../references/app-fields.md](../../references/app-fields.md).
+
+## TBD — future app manifest extensions (non-blocking)
+
+Placeholder for upcoming Hub / create-app contract work. **Do not bump `manifest_version` for these until the shape is finalized.** Optional keys may appear in drafts; validators should whitelist known additive fields (for example `info.source_repo_url` and flash `config` passthrough keys) without treating the whole manifest as a breaking version change.
+
+| Topic | Status | Notes |
+|-------|--------|-------|
+| Richer remix / source provenance beyond `source_repo_url` | TBD | Keep `source_repo_url` as the v1.2 write contract |
+| Flash capability / range metadata in local manifest projections | TBD | CLI already allows codecraft-flash Hub keys on `flash-firmware` config; local review rules may tighten later |
+| Additional info fields tied to Hub plaza filters | TBD | Additive only; no silent reinterpretation of existing keys |
 
 ### Activity selection and participation
 
 Read [activity selection guidance](../../references/app-fields.md#activity-selection-during-app-authoring) before filling `info.activity_id`. Use project facts and the API/guide requirements to choose a suitable activity or none; ask with candidate options plus no activity when the decision is uncertain. The template's `null` is an unselected optional field, not a reason to skip the assessment. Record the activity name/ID, time window, rules/guide links, fit or gaps, and rationale in review notes.
 
-Project `info.activity_id` to top-level `activity_id` on the initial create, or when an update/resume intentionally joins an activity. Always preserve the explicit clone/commercial flags; resolve any conflict with activity requirements rather than relying on the CLI's implicit clone opt-in. Recheck the current API list before submitting. After success, retain the selection as local metadata and record the join result separately in review notes; routine edits must not resend a historical ID. Omission/null on an update preserves existing participation and does not leave an activity. Leaving is an explicit `cancel_activity_id` operation in the parent workflow.
+Project `info.activity_id` to top-level `activity_id` on the initial create, or when an update/resume intentionally joins an activity. Always preserve the explicit commercial and remix flags; resolve any conflict with activity requirements rather than relying on implicit defaults. Recheck the current API list before submitting. After success, retain the selection as local metadata and record the join result separately in review notes; routine edits must not resend a historical ID. Omission/null on an update preserves existing participation and does not leave an activity. Leaving is an explicit `cancel_activity_id` operation in the parent workflow.
 
 `activity_id` is a join instruction, not a scalar that `app view` is guaranteed to echo. Check any exposed saved activity association, but do not claim participation verified if the response lacks it. Keep selection/submission evidence separately from the content drift baseline. Association also does not establish that a competition entry meets all submission or publication requirements.
 
@@ -83,14 +94,14 @@ Names are non-empty strings and quantities are integer strings from `"1"` to `"9
 
 A hash alone cannot support field-level diffs or a three-way merge after local edits. After verifying the saved sketch and BOM, retain the exact normalized comparison object in `.sensecraft/<manifest-stem>.baseline.json`. This file is the last verified snapshot, not the current app source. Preserve it between sessions; keep it out of the API payload. Updating the review notes must not destroy the baseline.
 
-Build that object as `{"info": {...}, "images": ["<URL>", ...], "deployment": {...}, "materials": [...]}` using the stable info fields (`app_name`, `excerpt`, `scene`, `license`, `author`, `allow_clone`, `allow_commerce`), ordered image URLs, complete deployment, and BOM. Exclude the optional join instruction `activity_id` from this `info` projection; review notes retain that action's evidence/result. Accept only understood server normalization; reconcile it into the canonical manifest before recording success. Compare normalized saved values with the intended values first. A partial save or unresolved difference must not advance `last_pushed_*` or replace the baseline.
+Build that object as `{"info": {...}, "images": ["<URL>", ...], "deployment": {...}, "materials": [...]}` using the stable info fields (`app_name`, `excerpt`, `scene`, `license`, `author`, `allow_commerce`, `allow_remix`, `source_repo_url`), ordered image URLs, complete deployment, and BOM. Exclude the optional join instruction `activity_id` from this `info` projection; review notes retain that action's evidence/result. Accept only understood server normalization; reconcile it into the canonical manifest before recording success. Compare normalized saved values with the intended values first. A partial save or unresolved difference must not advance `last_pushed_*` or replace the baseline.
 
 **Hash algorithm:** serialize the comparison object as UTF-8 canonical JSON with sorted keys, no insignificant whitespace, and Unicode preserved (`json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`). Hash those bytes with SHA-256 and prefix the full hexadecimal digest with `sha256:`. Array order is significant.
 
 ### Compare on update or resume
 
 1. Load the retained baseline and check its digest against `sync.last_pushed_hash`. Compare it with the current local projection and the latest remote sketch/BOM to identify local changes, remote changes, and real conflicts.
-2. Normalize equivalent representations consistently: numeric scene/SKU/device-type/size/quantity values to their canonical strings; clone/commercial flags to integers; image objects to URL strings. Keep every tool config nested. When comparing historical malformed firmware blocks, move their flat settings into `config` without losing fields; do not flatten valid nested blocks. Verify the original retained hash before comparison normalization, and advance the baseline only after a verified push. Conflicting flat/nested values require reconciliation. Treat missing optional empty note/URL strings consistently. Preserve block, image, and BOM order and every substantive tool field.
+2. Normalize equivalent representations consistently: numeric scene/SKU/device-type/size/quantity values to their canonical strings; commercial/remix flags to integers; image objects to URL strings. Keep every tool config nested. When comparing historical malformed firmware blocks, move their flat settings into `config` without losing fields; do not flatten valid nested blocks. Verify the original retained hash before comparison normalization, and advance the baseline only after a verified push. Conflicting flat/nested values require reconciliation. Treat missing optional empty note/URL strings consistently. Preserve block, image, and BOM order and every substantive tool field.
 3. Exclude the `activity_id` join instruction, derived duplicates (`pic_url`, top-level Node-RED mirrors), and unrelated identity/lifecycle/timestamp fields from all content-drift projections. Assess any intentional participation change separately, using review evidence and the current activity rules. Do not drop a non-empty stable managed field from both sides merely because a remote response omitted it; that is a verification gap to resolve. Do not normalize away a new/deleted/reordered block, a changed URL, or an unknown substantive field.
 4. If an old manifest has only a hash and no retained baseline, recover it from a trusted last-pushed snapshot when possible. Otherwise inspect the remote and present the concrete differences for reconciliation before writing. Do not use the already-edited local manifest as an assumed old baseline.
 
@@ -141,8 +152,9 @@ The template is a blank scaffold; the snapshot below illustrates a filled, cover
     "scene": "5",
     "license": "MIT",
     "author": "maker@example.com",
-    "allow_clone": 1,
     "allow_commerce": 0,
+    "allow_remix": 1,
+    "source_repo_url": "https://github.com/example/lap-timer",
     "activity_id": null
   },
   "images": [],
@@ -214,7 +226,7 @@ The template is a blank scaffold; the snapshot below illustrates a filled, cover
     "local_revision": 1,
     "last_pushed_revision": 1,
     "last_pushed_at": "2026-10-28T08:01:00Z",
-    "last_pushed_hash": "sha256:5921b86fb5500da24a24b2aeb33fd251213d195ee8c96634f0866045b1153d82"
+    "last_pushed_hash": "sha256:a612255998165f4e62a72ac66baa0d9d0446be7f6205a5d74adbb7304f315d2f"
   }
 }
 ```

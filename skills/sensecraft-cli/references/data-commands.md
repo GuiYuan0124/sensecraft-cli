@@ -444,7 +444,7 @@ Create a development kit virtual device.
 
 | Flag | Required | Default | Description |
 |------|----------|---------|-------------|
-| `--sku` | **Yes** | — | Dev kit SKU (see SKU table in SKILL.md) |
+| `--sku` | **Yes** | — | Dev kit SKU: `blank_device` / `xiao` / `grove_vision_ai` / `codecraft_hardware` (see SKU table in [data.md](data.md)). For the CodeCraft Hub app plaza, **default to `codecraft_hardware`** |
 | `--name` | No | — | Device display name |
 
 ### Request body sent to API
@@ -464,6 +464,8 @@ Create a development kit virtual device.
 sensecraft-cli device devkit create --sku blank_device
 sensecraft-cli device devkit create --sku xiao --name "lab-xiao"
 sensecraft-cli device devkit create --sku grove_vision_ai --name "vision-lab"
+# CodeCraft Hub app plaza (default SKU for plaza kits)
+sensecraft-cli device devkit create --sku codecraft_hardware --name "plaza-kit"
 ```
 
 ### Response schema (confirmed by CLI code)
@@ -529,7 +531,7 @@ sensecraft-cli device devkit key --eui 0123456789ABCDEF
 ### Agent notes
 
 - EUI must be exactly **16 characters**; otherwise CLI returns a validation error before calling the API.
-- Only supported for dev kit devices (Blank Device / XIAO / Grove Vision AI V2).
+- Only supported for dev kit devices (Blank Device / XIAO / Grove Vision AI V2 / codecraft-hardware).
 - **Treat all credential fields as secrets.**
 
 ---
@@ -874,6 +876,7 @@ Discover device-specific IDs via `device channels`.
 | Missing required flag | Cobra validation error on stderr |
 | API business error | `API error code=<code>: <msg>` |
 | Invalid devkit SKU | Local validation error listing allowed SKUs |
+| Devkit SKU not supported by the server | `API error code=11202: Request parameters are invalid` |
 | Invalid devkit EUI length | Local validation: must be 16 characters |
 | Network failure | HTTP error on stderr |
 
